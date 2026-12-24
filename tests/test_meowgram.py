@@ -1,14 +1,15 @@
-"""meowGram adapter against a fake meowGram that follows the Release 2 bot API plan."""
+"""meowGram adapter against a fake meowGram that follows the bot API of meowGram 2.0.0."""
 
 import base64
 import json
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
 
-from pourover.meowgram import MeowGramBot, MeowGramClient, RetryLater, addressed
+from pourover.meowgram import (MAX_TEXT, ChannelsUnsupported, MeowGramBot, MeowGramClient, MeowGramError, RetryLater,
+                               addressed, split_reply)
 from pourover.store import Store
 
 from .fakes import USERS
@@ -19,7 +20,10 @@ START = datetime(2026, 11, 10, 3, 45, tzinfo=timezone.utc)
 class FakeMeowGram:
     """Lounge with an append-only message list; sync pages by (created_at, id)."""
 
-    def __init__(self, page_size=500):
+    def __init__(self, page_size=500, channels=False):
+        self.channels = channels  # 2.0.0 has none: no channel_id on messages, 400 when a send carries it
+        self.fail_sends = []  # one entry per POST: a status, "drop" (no answer) or "lost" (posted, answer lost)
+        self.attempts = []
         self.messages = []
         self.sent = []
         self.page_size = page_size
@@ -31,7 +35,7 @@ class FakeMeowGram:
 
     def post(self, username, text, kind="human", sender_id=None, channel_id=None):
         self.n += 1
-        extra = {"channel_id": channel_id} if channel_id else {}
+        extra = {"channel_id": channel_id} if self.channels else {}
         self.messages.append({**extra, "id": f"00000000-0000-0000-0000-{self.n:012d}", "sender_id": sender_id or f"sid-{username}",
                               "sender_kind": kind, "username": username, "text_content": text,
                               "created_at": f"2026-11-10T04:{self.n:02d}:00Z"})
@@ -53,9 +57,23 @@ class FakeMeowGram:
             return httpx.Response(200, json=page, headers=headers)
         body = json.loads(request.content)
         self.bodies.append(body)
-        key = request.headers["Idempotency-Key"]
-        if key not in {k for k, _ in self.sent}:
-            self.sent.append((key, body["text_content"]))
+        key, text = request.headers["Idempotency-Key"], body.get("text_content")
+        self.attempts.append((key, text))
+        fail = self.fail_sends.pop(0) if self.fail_sends else None
+        if fail == "drop":
+            raise httpx.ConnectError("down", request=request)
+        if isinstance(fail, int):
+            return httpx.Response(fail, headers={"Retry-After": "7"})
+        if set(body) - ({"text_content", "channel_id"} if self.channels else {"text_content"}):
+            return httpx.Response(400, json={"error": "invalid_body"})
+        if not text.strip() or len(text.strip()) > 4000:
+            return httpx.Response(400, json={"error": "invalid_text"})
+        if dict(self.sent).get(key, text) != text:
+            return httpx.Response(409, json={"error": "idempotency_conflict"})
+        if key not in dict(self.sent):
+            self.sent.append((key, text))
+        if fail == "lost":
+            raise httpx.ReadTimeout("no answer", request=request)
         return httpx.Response(201, json={})
 
 
@@ -193,10 +211,11 @@ def channel_bot(tmp_path, fake, channel, trigger):
 
 
 def test_channel_is_sent_and_other_channels_are_ignored(tmp_path):
-    fake = FakeMeowGram()
+    fake = FakeMeowGram(channels=True)
     bot, handled = channel_bot(tmp_path, fake, "tasks", "@pourover")
     fake.post("ravi", "@pourover buy eggs", channel_id="tasks")
-    fake.post("ravi", "@pourover buy wine", channel_id="lounge")  # server should filter; the bot checks anyway
+    fake.post("ravi", "@pourover buy wine", channel_id="other")  # server should filter; the bot checks anyway
+    fake.post("ravi", "@pourover buy rum")  # the lounge: channel_id null
     bot.poll_once()
     assert handled == ["buy eggs"]
     assert all(p.get("channel_id") == "tasks" for p in fake.sync_params)
@@ -204,7 +223,7 @@ def test_channel_is_sent_and_other_channels_are_ignored(tmp_path):
 
 
 def test_no_trigger_in_a_dedicated_channel(tmp_path):
-    fake = FakeMeowGram()
+    fake = FakeMeowGram(channels=True)
     bot, handled = channel_bot(tmp_path, fake, "tasks", "")
     fake.post("meera", "kal subah rent dena hai", channel_id="tasks")
     fake.post("pourover-bot", "@meera ok", kind="bot", channel_id="tasks")
@@ -217,3 +236,117 @@ def test_no_channel_sends_no_channel_field(lounge):
     fake.post("ravi", "@pourover buy eggs")
     bot.poll_once()
     assert "channel_id" not in fake.sync_params[0] and fake.bodies == [{"text_content": "@ravi ok: buy eggs"}]
+
+
+# ---- replies survive a failed send -----------------------------------
+
+@pytest.mark.parametrize("fail, error", [(429, RetryLater), (503, RetryLater), (500, MeowGramError),
+                                         (302, MeowGramError), (401, MeowGramError),
+                                         ("drop", MeowGramError), ("lost", MeowGramError)])
+def test_failed_send_is_retried_without_running_the_command_again(lounge, fail, error):
+    fake, bot, handled = lounge
+    fake.post("ravi", "@pourover buy eggs")
+    fake.fail_sends = [fail]
+    with pytest.raises(error):
+        bot.poll_once()
+    bot.poll_once()
+    bot.poll_once()
+    assert [t for _, t, _ in handled] == ["buy eggs"]
+    assert fake.attempts == [("pourover-reply-00000000-0000-0000-0000-000000000001", "@ravi ok: buy eggs")] * 2
+    assert fake.sent == fake.attempts[:1]  # posted once
+
+
+def test_unsent_reply_survives_a_restart_and_goes_out_before_new_ones(lounge, tmp_path):
+    fake, bot, handled = lounge
+    fake.post("ravi", "@pourover buy eggs")
+    fake.fail_sends = [503]
+    with pytest.raises(RetryLater):
+        bot.poll_once()
+    fake.post("meera", "@pourover buy bread")
+    again = MeowGramBot(bot.client, bot.handle, bot.users, Store(str(tmp_path / "s.db")), now=lambda: START)
+    again.poll_once()
+    assert [t for _, t, _ in handled] == ["buy eggs", "buy bread"]
+    assert [t for _, t in fake.sent] == ["@ravi ok: buy eggs", "@meera ok: buy bread"]
+
+
+@pytest.mark.parametrize("status", [400, 409, 413, 415])
+def test_refused_reply_is_dropped_and_does_not_block_the_next(lounge, status, caplog):
+    fake, bot, handled = lounge
+    fake.post("ravi", "@pourover buy eggs")
+    fake.post("meera", "@pourover buy bread")
+    fake.fail_sends = [status]
+    assert bot.poll_once() == 2
+    assert [t for _, t in fake.sent] == ["@meera ok: buy bread"]
+    assert "dropped reply pourover-reply-" in caplog.text and str(status) in caplog.text
+
+
+def test_reply_older_than_the_idempotency_window_is_not_resent(lounge, caplog):
+    fake, bot, _ = lounge
+    fake.post("ravi", "@pourover buy eggs")
+    fake.fail_sends = ["lost"]  # it was posted; after 168 h the same key would post it again
+    with pytest.raises(MeowGramError):
+        bot.poll_once()
+    bot.now = lambda: START + timedelta(hours=168)
+    bot.poll_once()
+    assert len(fake.attempts) == 1 and bot.store.waiting_replies() == []
+    assert "gave up on reply" in caplog.text
+
+
+# ---- 4000 character limit ----------------------------------------------
+
+def test_split_reply():
+    assert split_reply("@r ", "short") == ["@r short"]
+    assert split_reply("@r ", "x" * 7, limit=10) == ["@r " + "x" * 7]  # exactly full
+    assert split_reply("@r ", "aa\nbb cc\ndd", limit=10) == ["@r aa", "@r bb cc", "@r dd"]
+    assert split_reply("@r ", "aaa bbb ccc", limit=10) == ["@r aaa bbb", "@r ccc"]
+    assert split_reply("@r ", "x" * 8, limit=10) == ["@r " + "x" * 7, "@r x"]
+
+
+def test_long_reply_arrives_whole_in_several_messages(lounge):
+    fake, bot, _ = lounge
+    lines = [f"• 🧺 task {i} (Ravi, Wed 11 Nov 18:00)" for i in range(300)]
+    calls = []
+    bot.handle = lambda u, t, c: calls.append(t) or "\n".join(lines)
+    fake.post("ravi", "@pourover what's due this week")
+    fake.fail_sends = [None, 429]  # the second part is throttled
+    with pytest.raises(RetryLater):
+        bot.poll_once()
+    bot.poll_once()
+    assert len(calls) == 1 and len(fake.sent) > 2
+    assert all(len(t) <= MAX_TEXT and t.startswith("@ravi ") for _, t in fake.sent)
+    assert [ln for _, t in fake.sent for ln in t.removeprefix("@ravi ").split("\n")] == lines
+    first = "pourover-reply-00000000-0000-0000-0000-000000000001"
+    assert [k for k, _ in fake.sent][:3] == [first, first + "-2", first + "-3"]
+
+
+# ---- a channel on a server without channels ------------------------------
+
+@pytest.mark.parametrize("trigger", ["@pourover", ""])
+def test_channel_on_meowgram_without_channels_runs_nothing(tmp_path, trigger):
+    fake = FakeMeowGram()
+    bot, handled = channel_bot(tmp_path, fake, "tasks", trigger)
+    fake.post("ravi", "@pourover buy eggs")
+    with pytest.raises(ChannelsUnsupported, match="Leave MEOWGRAM_CHANNEL empty"):
+        bot.poll_once()
+    assert handled == [] and fake.attempts == []
+
+
+def test_run_loop_says_why_the_channel_does_not_work(tmp_path, caplog):
+    fake = FakeMeowGram()
+    bot, _ = channel_bot(tmp_path, fake, "tasks", "@pourover")
+    bot.store.set_cursor("meowgram", START.isoformat(), "")
+    fake.post("ravi", "@pourover buy eggs")
+
+    class OnePass(threading.Event):
+        def wait(self, timeout=None):
+            self.set()
+
+    bot.run(OnePass())
+    assert "Leave MEOWGRAM_CHANNEL empty" in caplog.text and "Traceback" not in caplog.text
+
+
+def test_send_with_channel_refused_by_the_server_names_the_setting(tmp_path):
+    fake = FakeMeowGram()
+    bot, _ = channel_bot(tmp_path, fake, "tasks", "@pourover")
+    with pytest.raises(MeowGramError, match="Leave MEOWGRAM_CHANNEL empty"):
+        bot.client.send("hi", "k")

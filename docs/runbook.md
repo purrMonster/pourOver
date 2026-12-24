@@ -2,7 +2,7 @@
 
 pourOver's single record of decisions, changes, work done and work planned. Newest entries first. Every session ends with a dated log entry and a **Where we stopped / next step** line. Story IDs (S…) refer to [planning/backlog.md](planning/backlog.md).
 
-**Status (19 Oct 2026):** main is green (128 tests passed, 6 skipped) with PRs #1–#6 merged. Not deployed. Vikunja client verified against the real Vikunja 2.7.0. Model accuracy not yet at the gate. meowGram adapter built against meowGram's planned bot API, which is not merged yet.
+**Status (19 Oct 2026):** main is green (128 tests passed, 6 skipped) with PRs #1–#6 merged. Not deployed. Vikunja client verified against the real Vikunja 2.7.0. Model accuracy not yet at the gate. Update 24 Dec 2026: meowGram 2.0.0 shipped its bot API and the adapter matches it; bot sign-in there is still off.
 
 ## Where we stopped / next step
 
@@ -19,14 +19,14 @@ A passing eval is not a release. v1 is releasable when all of these hold:
 | Blocker | Owner | Story | State |
 | --- | --- | --- | --- |
 | Model eval run and reported; if no model reaches the gate, v1 runs fast path + fallback only | Owner | S1.2.3 | First runs 32% → 36%; fixes merged (#5); replay estimate 76%; rerun pending |
-| meowGram bot API (bot auth, sender_kind, bot sync, idempotent send) merged | meowGram | S3.1.1 | Not merged; requirements doc handed over |
+| meowGram bot API (bot auth, sender_kind, bot sync, idempotent send) merged | meowGram | S3.1.1 | Shipped in 2.0.0; adapter matched on 24 Dec 2026; bot sign-in off, live try pending |
 | The partner agrees to native reminders and texting via meowGram | Owner | S0.1.3 | To ask |
 | CalDAV reminders ring on both phones | Owner, partner | S4.1.1–2 | To do (config only) |
 | Compose stack on grinder + Gatus check | Claude (PR), owner merges | S5.1.1–2 | To do |
 | SQLite in backup, restore drill, MAP, promote to percolator | Both | S5.3.1–2 | To do |
 | Contract test in CI | Owner decides | S5.2.1 | Waiting for OK |
 
-Recommended order (owner to pick): do the hardening now (about 2 sessions, fits before 8 Nov) and go live the day meowGram's bot API merges. Not recommended: building meowGram's bot stories inside the pourOver budget (scope creep).
+Recommended order (owner to pick): do the hardening now (about 2 sessions, fits before 8 Nov) and go live once meowGram's bot sign-in is on (its bot API shipped in 2.0.0). Not recommended: building meowGram's bot stories inside the pourOver budget (scope creep).
 
 Good enough after release: both use it for two weeks and every reminder that should have rung did. Stop there.
 
@@ -52,9 +52,13 @@ Good enough after release: both use it for two weeks and every reminder that sho
 | 2026-10-19 | meowGram adapter is a polling bot (sync every 3 s), at most once, starts from "now" on first run, ignores bots and unknown senders, replies `@username …` with a retry-safe key | | Claude, merged by owner (#6) |
 | 2026-10-19 | Channel is configurable (`MEOWGRAM_CHANNEL`); trigger `@pourover` by default, and can be switched off in a dedicated channel (`MEOWGRAM_TRIGGER=`) | Owner can add channels in meowGram | Owner asked, merged (#6) |
 | 2026-10-19 | Contract proposed to meowGram: field and parameter `channel_id`, header `Idempotency-Key`, body `text_content`. Eight open questions in the requirements doc | [meowGram requirements for pourOver](https://claude.ai/code/artifact/e808ef01-c438-4057-8009-54b3715ef2f2) | Pending owner (meowGram side) |
+| 2026-12-24 | Replies are stored before sending and resent with the same `Idempotency-Key`; replies over 4,000 characters are split; with `MEOWGRAM_CHANNEL` set on a meowGram without channels the bot runs nothing and logs why | meowGram 2.0.0 rejects long texts and `channel_id`; a busy server used to lose the reply | Claude, for owner's review |
 | 2026-10-20 | purrbrews-containers pulls a prebuilt image published by the pourOver repo; nodes never build from source | Owner's call. Proposed (not approved): CI builds after tests and pushes to GHCR `ghcr.io/purrmonster/pourover`, tagged by version and commit; Compose pins a version | Owner |
 
 ## Log
+
+- **2026-12-24** · meowGram adapter (S3.1.1) checked against meowGram 2.0.0's source ([runbook 13.8 and 13.9](https://github.com/purrMonster/meowGram/blob/v2.0.0/runbook.md), `send.go`, `sync.go`, `message_service.go`). Endpoint, field and header names match. Fixed: replies over 4,000 characters were rejected (now split), a reply was lost when the send failed (now stored and resent with the same key, the command never rerun), and a set `MEOWGRAM_CHANNEL` failed after the task was filed (now nothing runs and the log names the setting). A redirect no longer counts as sent. Tested against a fake only. Nothing deployed.
+  **Where we stopped / next step:** owner reviews the PR; the live try waits for meowGram's bot sign-in, a separate owner step.
 
 - **2026-10-21** · Image and stack built. pourOver [PR #7](https://github.com/purrMonster/pourOver/pull/7): release workflow (tests, then GHCR `ghcr.io/purrmonster/pourover`; `sha-<commit>` on main, `X.Y.Z` on a `v` tag, no `latest`, matching the fleet's pins) and Basic auth plus `LLM_TIMEOUT_S` for the model behind Authelia; 129 tests. purrbrews-containers [PR #76](https://github.com/purrMonster/purrbrews-containers/pull/76) (draft): `stacks/grinder/pourover/`, optional in `fleet.json`, no route, port 8790 open to sieve only for a new Gatus check; 112 fleet tests pass, the image pin waits for the digest.
   **Where we stopped / next step:** owner merges #7, tags `v0.1.0`, makes the GHCR package public; Claude puts the digest into #76; owner names and creates the LLM service account, makes both Vikunja tokens, then the bring-up in that stack's README.

@@ -2,7 +2,7 @@
 
 Text a task in meowGram; it lands in Vikunja, filed properly. You pour text in, it brews a task.
 
-**Status (19 Oct 2026):** PRs #1–#6 merged, 128 tests green. Not deployed. Vikunja client verified against the real Vikunja 2.7.0; model eval rerun pending; meowGram bot API not merged yet.
+**Status (19 Oct 2026):** PRs #1–#6 merged, 128 tests green. Not deployed. Vikunja client verified against the real Vikunja 2.7.0; model eval rerun pending. Update 24 Dec 2026: the meowGram adapter matches the bot API that shipped in meowGram 2.0.0; bot sign-in there is still off.
 
 | Doc | What it holds |
 | --- | --- |

@@ -1,4 +1,4 @@
-"""SQLite (WAL): command log, pending confirms, queue. Nothing else is stored;
+"""SQLite (WAL): command log, pending confirms, queue, unsent replies. Nothing else is stored;
 Vikunja holds the tasks."""
 
 from __future__ import annotations
@@ -38,6 +38,12 @@ CREATE TABLE IF NOT EXISTS seen (
   channel TEXT NOT NULL,
   message_id TEXT NOT NULL,
   PRIMARY KEY (channel, message_id)
+);
+CREATE TABLE IF NOT EXISTS outbox (
+  id INTEGER PRIMARY KEY,
+  key TEXT NOT NULL UNIQUE,
+  text TEXT NOT NULL,
+  created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS queue (
   id INTEGER PRIMARY KEY,
@@ -123,3 +129,15 @@ class Store:
         """True the first time a message id is seen, False after."""
         cur = self._exec("INSERT OR IGNORE INTO seen VALUES (?,?)", (channel, message_id))
         return cur.rowcount == 1
+
+    def save_replies(self, replies: list[tuple[str, str]], now: datetime) -> None:
+        """Keep (idempotency key, text) pairs until they are delivered. One statement: all parts or none."""
+        rows = ",".join("(?,?,?)" for _ in replies)
+        self._exec(f"INSERT OR IGNORE INTO outbox (key, text, created_at) VALUES {rows}",
+                   [v for key, text in replies for v in (key, text, now.isoformat())])
+
+    def waiting_replies(self) -> list[sqlite3.Row]:
+        return self._exec("SELECT key, text, created_at FROM outbox ORDER BY id").fetchall()
+
+    def drop_reply(self, key: str) -> None:
+        self._exec("DELETE FROM outbox WHERE key=?", (key,))

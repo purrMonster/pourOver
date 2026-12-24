@@ -68,7 +68,7 @@ v0.1, not deployed.
 
 - **Vikunja: verified.** The client speaks Vikunja's API v2 and is checked against the real, pinned Vikunja 2.7.0 (the version purrBrews runs) by `scripts/contract-vikunja.sh`: it downloads the release binary, checks its sha256, starts it on localhost with a throwaway SQLite, and runs `tests/contract` (client calls plus the whole service end to end). Bump the version and `scripts/vikunja.sha256` together with the stack.
 - **llama-swap:** accepts `response_format: json_schema` (first real eval runs on roastery, Oct 2026).
-- **meowGram: built against the plan, not the code.** The adapter follows meowGram Release 2's planned bot API (Basic-auth bot, polling `GET /api/messages/sync`, `POST /api/messages` with an `Idempotency-Key`). Those endpoints aren't merged in meowGram yet; the send body `{"text_content": ...}` is an assumption to confirm when UST-2.4.2 lands.
+- **meowGram: checked against 2.0.0's source, not yet run against a live server.** The adapter matches the bot API that shipped (Basic-auth bot, polling `GET /api/messages/sync`, `POST /api/messages` with `{"text_content": ...}` and an `Idempotency-Key`; meowGram [runbook](https://github.com/purrMonster/meowGram/blob/v2.0.0/runbook.md) 13.8 and 13.9). Bot sign-in is off in meowGram by default (`BOT_BASIC_AUTH_ENABLED`) and has to be switched on before pourOver can connect.
 - **To do:** the Compose stack in `purrbrews-containers` (internal only behind Traefik, Gatus check).
 
 ## meowGram
@@ -81,10 +81,12 @@ pourOver: @ravi Added: Buy eggs → Groceries · Wed 11 Nov 18:00 · #shopping
           Added: Buy bread → Groceries · Wed 11 Nov 18:00 · #shopping
 ```
 
-- **Own channel:** set `MEOWGRAM_CHANNEL` to a channel id and pourOver reads and posts only there (`channel_id` on sync and send; messages from other channels are dropped). In its own channel you can set `MEOWGRAM_TRIGGER=` (empty) so every message is a command. meowGram has no channels yet; `channel_id` (query parameter, send body field, message field) is the name meowGram should use when it adds them.
+- **Own channel (not with meowGram 2.0.0):** leave `MEOWGRAM_CHANNEL` empty for now. 2.0.0 has no channels and rejects `channel_id` with a 400; if a channel is set anyway, the bot runs no commands and logs an error that names the setting. Once meowGram ships channels, set it to a channel id and pourOver reads and posts only there (`channel_id` on sync and send; other messages are dropped). In its own channel you can set `MEOWGRAM_TRIGGER=` (empty) so every message is a command.
+- **Long replies** (over meowGram's 4,000 characters) are split between lines into several messages, each addressed to the sender.
 - It ignores other bots (itself included) and senders not in `config/users.yaml` (`meowgram_id` is the meowGram username).
 - On first start it begins from "now"; it never replays old chat.
-- The cursor and the ids of handled messages live in SQLite, so a restart resumes where it stopped and nothing is filed twice (at most once: a crash mid-message can lose a reply, never duplicate a task).
+- The cursor and the ids of handled messages live in SQLite, so a restart resumes where it stopped and nothing is filed twice.
+- Replies are stored before they are sent. If meowGram is busy or unreachable, the same reply is resent with the same `Idempotency-Key` until it is accepted, without running the command again. It gives up after 7 days, when meowGram forgets the key, and drops a reply meowGram refuses for good (400, 409, 413, 415), with an error in the log. Only a crash while a command is running can still lose its reply.
 - 429/503 from meowGram are honoured with `Retry-After`; other errors back off up to 5 minutes.
 
 ## Vikunja notes
