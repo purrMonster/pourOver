@@ -48,5 +48,5 @@ The model path ships only if it passes the 50-message eval set (generated with [
 
 - Vikunja's v1 API (filter syntax, reminders, labels, assignees) matches the client; the contract test confirms it before deploy.
 - llama-swap accepts `response_format: json_schema`.
-- meowGram's next release adds a bot hook that can POST messages and show replies.
+- meowGram is 2.0.0 or newer with bot sign-in switched on (its bot API: polling sync and idempotent send).
 - Two users. A third is a later conversation.

@@ -65,7 +65,7 @@ Status: `todo` · `doing` · `built` (code + tests exist, not yet in a merged PR
 
 | ID | Story | Acceptance | Size | MS | Status |
 | --- | --- | --- | --- | --- | --- |
-| S3.1.1 | meowGram adapter: bot messages in → `/inbound`, replies back to the same chat (hook assumed available) | A message in meowGram creates a task and gets a reply | M | M2 | built* (merged #6; waits for meowGram bot API) |
+| S3.1.1 | meowGram adapter: bot messages in → `/inbound`, replies back to the same chat (checked against meowGram 2.0.0's source) | A message in meowGram creates a task and gets a reply | M | M2 | built* (merged #6; matched to meowGram 2.0.0 on 2026-12-24; waits for bot sign-in and a live try) |
 | S3.1.2 | Write meowGram's requirements for the bot API (auth, sync, idempotent send, channels) | Doc handed to meowGram with acceptance checks | S | M2 | done ([doc](https://claude.ai/code/artifact/e808ef01-c438-4057-8009-54b3715ef2f2)) |
 | S3.2.1 | ntfy output: errors and queued results to the sender's topic with an access token | A queued result arrives on ntfy; topic not readable without the token | S | M2 | built* |
 

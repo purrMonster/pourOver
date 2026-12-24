@@ -3,7 +3,7 @@ project: pourOver
 status: active
 status_reason: v0.1 built and an image published from main; not tagged, not deployed, model accuracy below the eval gate
 resume_trigger: n/a
-last_activity: 2026-10-22
+last_activity: 2026-12-24
 last_reviewed: 2026-10-23
 repo: https://github.com/purrMonster/pourOver
 related: ["[[meowGram]]", "[[purrbrews-containers]]", "[[pourover-docs]]"]
@@ -32,8 +32,9 @@ Stack: Python 3.13, FastAPI, SQLite (WAL), httpx, Pydantic; Docker image on GHCR
    (its `main` fails `test_images_are_pinned` until then).
 2. Rerun the gate eval (set A) on Gemma 4 12B and Qwen3.5 9B; commit the reports to `eval/results/`.
    If no model reaches the gate, v1 runs fast path + offline fallback only.
-3. Check pourOver's meowGram adapter against meowGram 2.0.0's real bot API (it was written against the
-   planned API: sync cursor, `POST /api/messages` body `text_content`, `Idempotency-Key`, `channel_id`).
+3. Try the meowGram adapter against a live meowGram 2.0.0 (needs point 5). It was checked against 2.0.0's
+   source on 2026-12-24 ([runbook 13.8 and 13.9](https://github.com/purrMonster/meowGram/blob/v2.0.0/runbook.md)): names match; long replies,
+   resending and the channel setting were fixed. Keep `MEOWGRAM_CHANNEL` empty until meowGram ships channels.
 4. Bring-up on grinder (LLM service account, Vikunja tokens, setup, Gatus alert test): purrbrews-containers
    [stacks/grinder/pourover/README.md](https://github.com/purrMonster/purrbrews-containers/blob/main/stacks/grinder/pourover/README.md).
 5. Turn on meowGram's bot sign-in (a separate auth change in purrbrews-containers, per its 2026-10-23 entry).
@@ -56,6 +57,7 @@ Stack: Python 3.13, FastAPI, SQLite (WAL), httpx, Pydantic; Docker image on GHCR
 - 2026-10-19 · Vikunja API v2, pinned to 2.7.0, with a live contract test · [PR #4](https://github.com/purrMonster/pourOver/pull/4)
 - 2026-10-19 · "Delete only your own tasks" enforced by pourOver, not Vikunja · [README → Vikunja notes](README.md#vikunja-notes)
 - 2026-10-19 · meowGram bot polls, at most once, `@pourover` trigger, channel configurable · [PR #6](https://github.com/purrMonster/pourOver/pull/6)
+- 2026-12-24 · Replies are stored before sending and resent with the same key; commands still run at most once · [README → meowGram](README.md#meowgram)
 - 2026-10-20 · Nodes pull a published image, never build; no `latest` tag · [PR #7](https://github.com/purrMonster/pourOver/pull/7)
 - 2026-10-21 · Runs on grinder as an optional app, no Traefik route, port for Gatus only · purrbrews-containers [runbook 2026-10-21](https://github.com/purrMonster/purrbrews-containers/blob/main/runbook.md)
 
@@ -65,8 +67,7 @@ Stack: Python 3.13, FastAPI, SQLite (WAL), httpx, Pydantic; Docker image on GHCR
 3. On roastery, run the gate eval:
    `python -m pourover.evaluate --messages eval/messages.yaml --llm-url http://localhost:9292 --model gemma-4-12b`
    and commit the report.
-4. Read meowGram 2.0.0's bot API and adjust `pourover/meowgram.py` if its names differ.
-5. Bring up on grinder per the stack README, then the Gatus alert test.
+4. Bring up on grinder per the stack README, then the Gatus alert test.
 
 ## Decisions to remake
 - **Where the runbook lives.** Decisions, backlog and the dated log are in the private `pourover-docs`
@@ -74,17 +75,17 @@ Stack: Python 3.13, FastAPI, SQLite (WAL), httpx, Pydantic; Docker image on GHCR
   miss the history. Consider moving the runbook (minus anything personal) into `docs/`.
 - **The 90% gate.** If the rerun lands well below it (a replay estimate said about 76%), decide
   between shipping fast path + fallback only, a different model, or a different bar.
-- **Channel and trigger defaults.** Chosen before meowGram had channels; recheck against 2.0.0.
-- **Polling every 3 s.** Fine for the planned API; recheck against meowGram's real rate limits.
+- **Channel and trigger defaults.** Right for 2.0.0 (no channels, so empty; `@pourover` in the lounge);
+  recheck when meowGram ships channels.
 
 ## Questions for Roastmaster
 - What did the Gemma rerun after #5 score, if it ran? Nothing is committed in `eval/results/`.
 - When do you want `v0.1.0` tagged, now or after the eval rerun?
-- Does meowGram 2.0.0's bot sync and send match the contract pourOver expects (field and header names, `channel_id`)? Does 2.0.0 have channels?
 - Is Vikunja 2.7.0 running on percolator now, so the grinder bring-up can use it?
 - Has the second user agreed to native-app reminders and texting through meowGram?
 - Should the six merged branches above be deleted?
 - Should pourover-docs (or its runbook) move into this repo?
 
 ## Card history
+- 2026-12-24 · meowGram 2.0.0 check recorded by Claude (other rows not reviewed)
 - 2026-10-23 · created by Claude
