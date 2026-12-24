@@ -57,6 +57,9 @@ Good enough after release: both use it for two weeks and every reminder that sho
 
 ## Log
 
+- **2026-12-24** · Eval runner signs in with Basic auth (`LLM_USER`, `LLM_PASSWORD`, as the service does), so the gate eval (S1.2.3) can run through LiteLLM. A refused login or a redirect to a login page stops the run with exit code 2 and no report; a model that doesn't answer some messages gets a warning beside its score. Tested against a local stand-in only; no model was scored.
+  **Where we stopped / next step:** owner settles the cloud provider, then the eval runs against it.
+
 - **2026-12-24** · meowGram adapter (S3.1.1) checked against meowGram 2.0.0's source ([runbook 13.8 and 13.9](https://github.com/purrMonster/meowGram/blob/v2.0.0/runbook.md), `send.go`, `sync.go`, `message_service.go`). Endpoint, field and header names match. Fixed: replies over 4,000 characters were rejected (now split), a reply was lost when the send failed (now stored and resent with the same key, the command never rerun), and a set `MEOWGRAM_CHANNEL` failed after the task was filed (now nothing runs and the log names the setting). A redirect no longer counts as sent. Tested against a fake only. Nothing deployed.
   **Where we stopped / next step:** owner reviews the PR; the live try waits for meowGram's bot sign-in, a separate owner step.
 
