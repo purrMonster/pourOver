@@ -57,6 +57,9 @@ Good enough after release: both use it for two weeks and every reminder that sho
 
 ## Log
 
+- **2026-12-25** · The model gate is passed (S1.2.3): Gemma 4 31B, a private Venice model (`google-gemma-4-31b-it`, thinking and Venice's system prompt off), through a temporary LiteLLM on grinder. Set A: 50 messages, 100% valid, 90% exact (94% ignoring titles), 0 wrong deletes, 0 writes from questions, median 1.73 s. That is exactly the bar, so one more miss would have failed. Missed: m002, m005, m022, m023, m038; the run didn't record what the model answered. From 0.1.1 the eval prints that. Version set to 0.1.1, which carries the meowGram 2.0.0 fixes (#10) and the eval login and spending-cap handling (#11).
+  **Where we stopped / next step:** owner merges the 0.1.1 pull request; then tag `v0.1.1`, pin its digest in purrbrews-containers, give pourOver its own model name in LiteLLM, and bring it up on grinder without meowGram.
+
 - **2026-12-24** · Eval runner signs in with Basic auth (`LLM_USER`, `LLM_PASSWORD`, as the service does), so the gate eval (S1.2.3) can run through LiteLLM. A refused login or a redirect to a login page stops the run with exit code 2 and no report; a model that doesn't answer some messages gets a warning beside its score. When the provider's spending cap is reached (402), the service now files or queues the message as if the model were off, instead of answering with an error. Checked with LiteLLM 1.83.14 and the fleet's config in front of a stand-in: the strict plan schema reaches the provider intact. No model was scored.
   **Where we stopped / next step:** owner settles the cloud provider, then the eval runs against it.
 

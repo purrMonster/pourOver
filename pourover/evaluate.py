@@ -63,6 +63,20 @@ def _deletes(plan: Optional[Plan]) -> set[int]:
     return {op.task_id for op in (plan.ops if plan and plan.ops else []) if op.op == "delete_task"}
 
 
+def brief(plan: Optional[dict], other: Optional[dict]) -> str:
+    """One line on a canonical plan, naming only the task fields that differ from the other one."""
+    if plan is None:
+        return "no usable plan"
+    ops, others = plan["ops"] or [], (other or {}).get("ops") or []
+    parts = []
+    for i, op in enumerate(ops):
+        same = others[i] if len(others) == len(ops) and others[i]["op"] == op["op"] else {}
+        fields = ", ".join(f"{k}={v!r}" for k, v in op.items() if k != "op" and (k not in same or same[k] != v))
+        parts.append(f"{op['op']}({fields})")
+    extra = "".join(f" {k}={plan[k]!r}" for k in ("reason", "candidates") if plan[k])
+    return f"{plan['kind']}{extra}" + (f": {'; '.join(parts)}" if parts else "")
+
+
 def score(items: list[dict], world: World, model: Optional[ModelClient], progress: bool = False) -> dict:
     rows = []
     for it in items:
@@ -207,6 +221,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     for r in report["rows"]:
         if not r["exact"]:
             print(f"  ✗ {r['id']} [{r['path']}] {r['text']!r}")
+            print(f"      wanted {brief(r['expected'], r['actual'])}")
+            print(f"      got    {brief(r['actual'], r['expected'])}")
     return 0 if s["go"] else 1
 
 
