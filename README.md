@@ -52,6 +52,8 @@ python -m pourover.evaluate --messages eval/messages.yaml \
     --llm-url http://roastery.lan:8080 --model gemma-4-12b                 # score a model
 ```
 
+If the endpoint needs a login (LiteLLM on the fleet does), set `LLM_USER` and `LLM_PASSWORD` in the environment first; the eval signs in with Basic auth, like the service. A refused login stops the run without a report.
+
 Runs the full planner (fast path, then model) against expected plans, with no Vikunja writes, and writes a report to `eval/results/<model>.json`. A model ships only with 100% valid plans, at least 90% exact, zero wrong deletes and zero writes from questions. Titles are compared without case, punctuation or articles.
 
 | Set | Items | What |

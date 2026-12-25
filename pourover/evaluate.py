@@ -6,12 +6,17 @@
 Runs the same pipeline as the live service (fast path first, then the model),
 with no Vikunja writes. Without --llm-url it scores the fast path and offline
 fallback only, which is useful as a baseline.
+
+An endpoint behind a login (purrBrews: LiteLLM behind Authelia) gets Basic auth
+from the same settings as the service, LLM_USER and LLM_PASSWORD. They are read
+from the environment only, so the password never lands in the shell history.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 import time
@@ -20,6 +25,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
+import httpx
 import yaml
 
 from .model import ModelClient
@@ -170,8 +176,18 @@ def main(argv: Optional[list[str]] = None) -> int:
         errors = [f for f in found if not f.startswith("warning:")]
         print(f"{args.messages}: {len(items)} items, {len(errors)} problems, {len(found) - len(errors)} warnings")
         return 1 if errors else 0
-    model = ModelClient(args.llm_url, args.model, timeout=args.timeout) if args.llm_url else None
-    report = score(items, world, model, progress=model is not None)
+    user, password = os.environ.get("LLM_USER", ""), os.environ.get("LLM_PASSWORD", "")
+    if args.llm_url and user and not password:
+        ap.error("LLM_USER is set but LLM_PASSWORD is not")
+    auth = (user, password) if user else None
+    model = ModelClient(args.llm_url, args.model, timeout=args.timeout, auth=auth) if args.llm_url else None
+    try:
+        report = score(items, world, model, progress=model is not None)
+    except httpx.HTTPStatusError as exc:  # refused or sent to a login page: no score, no report
+        code = exc.response.status_code
+        hint = " Check LLM_USER and LLM_PASSWORD." if code in (301, 302, 303, 307, 308, 401, 403) else ""
+        print(f"The model endpoint answered {code}, so nothing was scored.{hint}", file=sys.stderr)
+        return 2
     report["summary"].update({"model": args.model if model else "none (fast path + fallback only)",
                               "messages": args.messages, "run_at": datetime.now().isoformat(timespec="seconds")})
 
@@ -184,6 +200,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     print(f"{s['model']}: {s['count']} messages · valid {s['valid']:.0%} · exact {s['exact']:.0%} · "
           f"(ignoring titles {s['exact_ignoring_titles']:.0%}) · wrong deletes {s['wrong_deletes']} · query writes {s['query_writes']} · median {s['median_seconds']}s · "
           f"{'GO' if s['go'] else 'NO GO'}")
+    missed = sum(s["paths"].get(p, 0) for p in ("queue", "fallback")) if model else 0
+    if missed:
+        print(f"warning: the model didn't answer {missed} of {s['count']} messages, so this isn't a fair score for it")
     print("by category:", s["by_category"], "· paths:", s["paths"])
     for r in report["rows"]:
         if not r["exact"]:

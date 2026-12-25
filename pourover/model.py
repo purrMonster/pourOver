@@ -96,7 +96,8 @@ class ModelClient:
             r = self.client.post(f"{self.base_url}/v1/chat/completions", json=body)
         except (httpx.ConnectError, httpx.TimeoutException, httpx.NetworkError) as exc:
             raise ModelUnavailable(str(exc)) from exc
-        if r.status_code >= 500 or r.status_code in (404, 408, 429):
+        # 402 is the provider's spending cap: file or queue the message, as when the model is off.
+        if r.status_code >= 500 or r.status_code in (402, 404, 408, 429):
             raise ModelUnavailable(f"model endpoint returned {r.status_code}")
         r.raise_for_status()
         try:
