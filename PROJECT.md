@@ -1,10 +1,10 @@
 ---
 project: pourOver
 status: active
-status_reason: v0.1.0 released; Gemma 4 31B on Venice passed the eval gate; 0.1.1 next, not deployed
+status_reason: v0.1.1 released and pinned in the fleet; never started on grinder; its four stack fixes are in fleet PR 147
 resume_trigger: n/a
-last_activity: 2026-12-24
-last_reviewed: 2026-10-23
+last_activity: 2026-12-25
+last_reviewed: 2026-12-25
 repo: https://github.com/purrMonster/pourOver
 related: ["[[meowGram]]", "[[purrbrews-containers]]", "[[pourover-docs]]"]
 tags: [project]
@@ -22,20 +22,19 @@ Stack: Python 3.13, FastAPI, SQLite (WAL), httpx, Pydantic; Docker image on GHCR
 | Area | State | Evidence |
 |---|---|---|
 | Code | built: fast path, model path, validator, queue, Vikunja v2 client, meowGram polling bot, ntfy output | [README](README.md), PRs [#1](https://github.com/purrMonster/pourOver/pull/1)–[#7](https://github.com/purrMonster/pourOver/pull/7) on main |
-| Release | no tag; image `ghcr.io/purrmonster/pourover:sha-5e4e801` only | [release run](https://github.com/purrMonster/pourOver/actions/runs/39811031983), [release.yml](.github/workflows/release.yml), `git tag` is empty |
-| Deployment | not deployed; grinder stack merged with a placeholder digest | purrbrews-containers [runbook 2026-10-21](https://github.com/purrMonster/purrbrews-containers/blob/main/runbook.md) ("Nothing on a node changed"), [stack](https://github.com/purrMonster/purrbrews-containers/tree/main/stacks/grinder/pourover) |
+| Release | v0.1.1 (2026-12-25), image `ghcr.io/purrmonster/pourover:0.1.1`. Don't pin v0.1.0: it doesn't work with meowGram 2.0.0 | [tags](https://github.com/purrMonster/pourOver/tags) |
+| Deployment | Not started. The fleet pins 0.1.1 and LiteLLM's `pourover` model; its first start needs the stack fixes in fleet PR 147 | [fleet PR 143](https://github.com/purrMonster/purrbrews-containers/pull/143), [fleet PR 147](https://github.com/purrMonster/purrbrews-containers/pull/147) |
 | Tests / CI | passing on main (`ci` and `release` green on 5e4e801); Vikunja contract test runs locally only | [ci.yml](.github/workflows/ci.yml), [contract-vikunja.sh](scripts/contract-vikunja.sh) |
 | Model quality | at the gate: Gemma 4 31B on Venice, through LiteLLM: 90% exact, 100% valid, 0 wrong deletes, 0 writes from questions (owner's run on grinder, 2026-12-25) | [runbook](docs/runbook.md#log) |
 
 ## Open points
-1. Tag `v0.1.0` so release.yml publishes `0.1.0`; then pin its digest in purrbrews-containers
-   (its `main` fails `test_images_are_pinned` until then).
+1. Done 2026-12-25: v0.1.1 tagged, published and pinned in purrbrews-containers.
 2. Done 2026-12-25: Gemma 4 31B on Venice passed the gate, exactly at 90% (see Model quality). Set B not run on it.
 3. Try the meowGram adapter against a live meowGram 2.0.0 (needs point 5). It was checked against 2.0.0's
    source on 2026-12-24 ([runbook 13.8 and 13.9](https://github.com/purrMonster/meowGram/blob/v2.0.0/runbook.md)): names match; long replies,
    resending and the channel setting were fixed. Keep `MEOWGRAM_CHANNEL` empty until meowGram ships channels.
 4. Bring-up on grinder (LLM service account, Vikunja tokens, setup, Gatus alert test): purrbrews-containers
-   [stacks/grinder/pourover/README.md](https://github.com/purrMonster/purrbrews-containers/blob/main/stacks/grinder/pourover/README.md).
+   [stacks/automation/pourover/README.md](https://github.com/purrMonster/purrbrews-containers/blob/main/stacks/automation/pourover/README.md).
 5. Turn on meowGram's bot sign-in (a separate auth change in purrbrews-containers, per its 2026-10-23 entry).
 6. CalDAV reminders on both users' phones (configuration, no code).
 7. Decide whether the Vikunja contract test joins CI.
@@ -86,5 +85,6 @@ Stack: Python 3.13, FastAPI, SQLite (WAL), httpx, Pydantic; Docker image on GHCR
 - Should pourover-docs (or its runbook) move into this repo?
 
 ## Card history
+- 2026-12-25 · release and deployment rows brought up to date by Claude
 - 2026-12-24 · meowGram 2.0.0 check recorded by Claude (other rows not reviewed)
 - 2026-10-23 · created by Claude
