@@ -25,7 +25,7 @@ Status: `todo` · `doing` · `built` (code + tests exist, not yet in a merged PR
 | --- | --- | --- | --- | --- | --- |
 | S1.2.1 | Define the plan JSON schema: create_tasks, complete, list_due, delete | Schema file plus 3 example plans that validate | S | M0 | done |
 | S1.2.2 | Eval runner: messages → llama-swap with the schema enforced → score vs expected | One command runs all 50 and prints a score | M | M0 | done |
-| S1.2.3 | Run on Gemma 4 12B, Qwen3.5 9B and the game-mode 4B; commit the report | Report per model in `eval/results/`; go if ≥90% exact, 100% valid, 0 wrong deletes | S | M0 | doing (Gemma 32% → 36%, fixes merged #5, rerun pending) |
+| S1.2.3 | Run on Gemma 4 12B, Qwen3.5 9B and the game-mode 4B; commit the report | Report per model in `eval/results/`; go if ≥90% exact, 100% valid, 0 wrong deletes | S | M0 | done (Gemma 4 31B on Venice, through LiteLLM: 90% exact, 100% valid, 0 wrong deletes, 0 writes from questions (owner's run on grinder, 2026-12-25)) |
 
 ## E2 Translator service (M1)
 

@@ -1,7 +1,7 @@
 ---
 project: pourOver
 status: active
-status_reason: v0.1 built and an image published from main; not tagged, not deployed, model accuracy below the eval gate
+status_reason: v0.1.0 released; Gemma 4 31B on Venice passed the eval gate; 0.1.1 next, not deployed
 resume_trigger: n/a
 last_activity: 2026-12-24
 last_reviewed: 2026-10-23
@@ -25,13 +25,12 @@ Stack: Python 3.13, FastAPI, SQLite (WAL), httpx, Pydantic; Docker image on GHCR
 | Release | no tag; image `ghcr.io/purrmonster/pourover:sha-5e4e801` only | [release run](https://github.com/purrMonster/pourOver/actions/runs/39811031983), [release.yml](.github/workflows/release.yml), `git tag` is empty |
 | Deployment | not deployed; grinder stack merged with a placeholder digest | purrbrews-containers [runbook 2026-10-21](https://github.com/purrMonster/purrbrews-containers/blob/main/runbook.md) ("Nothing on a node changed"), [stack](https://github.com/purrMonster/purrbrews-containers/tree/main/stacks/grinder/pourover) |
 | Tests / CI | passing on main (`ci` and `release` green on 5e4e801); Vikunja contract test runs locally only | [ci.yml](.github/workflows/ci.yml), [contract-vikunja.sh](scripts/contract-vikunja.sh) |
-| Model quality | below gate: Gemma 4 12B scored 32% then 36% on set A (gate ≥90% exact); fixes merged in #5, rerun not recorded | [PR #5](https://github.com/purrMonster/pourOver/pull/5); `eval/results/` is empty |
+| Model quality | at the gate: Gemma 4 31B on Venice, through LiteLLM: 90% exact, 100% valid, 0 wrong deletes, 0 writes from questions (owner's run on grinder, 2026-12-25) | [runbook](docs/runbook.md#log) |
 
 ## Open points
 1. Tag `v0.1.0` so release.yml publishes `0.1.0`; then pin its digest in purrbrews-containers
    (its `main` fails `test_images_are_pinned` until then).
-2. Rerun the gate eval (set A) on Gemma 4 12B and Qwen3.5 9B; commit the reports to `eval/results/`.
-   If no model reaches the gate, v1 runs fast path + offline fallback only.
+2. Done 2026-12-25: Gemma 4 31B on Venice passed the gate, exactly at 90% (see Model quality). Set B not run on it.
 3. Try the meowGram adapter against a live meowGram 2.0.0 (needs point 5). It was checked against 2.0.0's
    source on 2026-12-24 ([runbook 13.8 and 13.9](https://github.com/purrMonster/meowGram/blob/v2.0.0/runbook.md)): names match; long replies,
    resending and the channel setting were fixed. Keep `MEOWGRAM_CHANNEL` empty until meowGram ships channels.

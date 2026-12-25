@@ -18,7 +18,7 @@ Each ends in evidence, not a feeling. A session is one 2–3 hour block. Stories
 
 | ID | Scope | Exit evidence | Sessions | Status |
 | --- | --- | --- | --- | --- |
-| M0 Eval | 50-message eval set; plan schema; runner; run on Gemma 4 12B, Qwen3.5 9B and the game-mode 4B | Eval report per model committed; go if one model meets the thresholds, otherwise v1 runs fast path + fallback only | 1.5 | Eval sets, schema and runner done; Gemma 32% → 36%, fixes merged, rerun pending |
+| M0 Eval | 50-message eval set; plan schema; runner; run on Gemma 4 12B, Qwen3.5 9B and the game-mode 4B | Eval report per model committed; go if one model meets the thresholds, otherwise v1 runs fast path + fallback only | 1.5 | Done: Gemma 4 31B on Venice, through LiteLLM: 90% exact, 100% valid, 0 wrong deletes, 0 writes from questions (owner's run on grinder, 2026-12-25) |
 | M1 Service | Time parser, fast path, model path, validator, queue, Vikunja client, replies | The eval set passes through the real service; a real Vikunja (pinned) gets correct tasks; every delete stops at "yes" | 2.5 | Merged; verified against real Vikunja 2.7.0; model at the gate still to prove |
 | M2 Channels | meowGram adapter, ntfy output, CalDAV reminders on both phones | A meowGram message creates a task, gets a reply, and the reminder rings | 0.5 + config | meowGram adapter and ntfy merged; adapter matched to meowGram 2.0.0; waits for bot sign-in; CalDAV on phones to do |
 | M3 Harden | Compose stack, Gatus, CI with Vikunja contract test, backup and restore drill, runbook and MAP, move to percolator | Restore drill passes; dated runbook entry | 1 | CI with unit tests built; contract test step waits for OK; rest to do |

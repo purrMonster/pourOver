@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from pourover.evaluate import main
+from pourover.evaluate import brief, main
 
 from .conftest import ROOT
 
@@ -93,3 +93,19 @@ def test_warns_when_the_model_does_not_answer(endpoint, tmp_path, monkeypatch, c
     endpoint["status"] = 503
     run(endpoint, tmp_path)
     assert "didn't answer" in capsys.readouterr().out
+
+
+def test_a_miss_shows_what_differed(endpoint, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("LLM_USER", "siamese")
+    monkeypatch.setenv("LLM_PASSWORD", "pw")
+    monkeypatch.setitem(PLAN["ops"][0], "project", "Home")
+    run(endpoint, tmp_path)
+    out = capsys.readouterr().out
+    assert "wanted plan: create_task(project='Bills')" in out
+    assert "got    plan: create_task(project='Home')" in out
+
+
+def test_brief_handles_no_plan_and_clarification():
+    ask = {"kind": "needs_clarification", "reason": None, "candidates": None, "ops": None}
+    assert brief(None, ask) == "no usable plan"
+    assert brief(ask, None) == "needs_clarification"
