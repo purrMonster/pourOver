@@ -57,6 +57,8 @@ Good enough after release: both use it for two weeks and every reminder that sho
 
 ## Log
 
+- **2026-12-26** · Version set to 0.1.2, a security release: pourOver refuses to start with an empty, placeholder or short `POUROVER_INBOUND_TOKEN` (#14), because an empty one let `/inbound` requests with no header through. CI actions are pinned by SHA with weekly Dependabot (#15). No behaviour change for a long random token.
+  **Where we stopped / next step:** owner merges this PR, then tags `v0.1.2` on its merge commit; a fleet PR pins `ghcr.io/purrmonster/pourover:0.1.2` by digest once the image is on GHCR. Before deploying, check grinder's token is at least 24 random characters.
 - **2026-12-25** · The model gate is passed (S1.2.3): Gemma 4 31B, a private Venice model (`google-gemma-4-31b-it`, thinking and Venice's system prompt off), through a temporary LiteLLM on grinder. Set A: 50 messages, 100% valid, 90% exact (94% ignoring titles), 0 wrong deletes, 0 writes from questions, median 1.73 s. That is exactly the bar, so one more miss would have failed. Missed: m002, m005, m022, m023, m038; the run didn't record what the model answered. From 0.1.1 the eval prints that. Version set to 0.1.1, which carries the meowGram 2.0.0 fixes (#10) and the eval login and spending-cap handling (#11).
   **Where we stopped / next step:** owner merges the 0.1.1 pull request; then tag `v0.1.1`, pin its digest in purrbrews-containers, give pourOver its own model name in LiteLLM, and bring it up on grinder without meowGram.
 
