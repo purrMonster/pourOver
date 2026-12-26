@@ -66,11 +66,30 @@ def load_users(path: str, env: dict[str, str]) -> dict[str, User]:
     return users
 
 
+PLACEHOLDER_TOKENS = {"change-me-long-random-string", "REPLACE_ME", "changeme"}
+MIN_TOKEN_LENGTH = 24
+
+
+def inbound_token(env: dict[str, str]) -> str:
+    """The shared X-Pourover-Token, refused when empty, a placeholder or short.
+
+    An empty token would let a request with no header through, because
+    hmac.compare_digest("", "") is True.
+    """
+    token = (env.get("POUROVER_INBOUND_TOKEN") or "").strip()
+    if not token or token in PLACEHOLDER_TOKENS or len(token) < MIN_TOKEN_LENGTH:
+        raise RuntimeError(
+            f"POUROVER_INBOUND_TOKEN must be a random string of at least {MIN_TOKEN_LENGTH} characters, "
+            "not empty or the .env.example placeholder"
+        )
+    return token
+
+
 def load_settings(env: dict[str, str] | None = None) -> Settings:
     env = dict(os.environ if env is None else env)
     return Settings(
         db_path=env.get("POUROVER_DB", "/data/pourover.db"),
-        inbound_token=env["POUROVER_INBOUND_TOKEN"],
+        inbound_token=inbound_token(env),
         vikunja_url=env["VIKUNJA_URL"].rstrip("/"),
         llm_url=env.get("LLM_URL") or None,
         llm_model=env.get("LLM_MODEL", "pourover"),
