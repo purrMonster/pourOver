@@ -97,3 +97,7 @@ pourOver: @ravi Added: Buy eggs → Groceries · Wed 11 Nov 18:00 · #shopping
 - Labels belong to the user who made them, so pourOver creates its four labels (`chores`, `pourover`, `shopping`, `urgent`) for each user on first use.
 - Anyone with write access to a shared project can delete any task in it. "Delete only your own tasks" is enforced by pourOver.
 - Marking a repeating task done re-opens it with the next due date; the reply says when.
+
+## How this was built
+
+Claude Code wrote most of pourOver from my specs. It works on branches and opens pull requests, and I review and merge each one.
