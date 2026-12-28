@@ -1,7 +1,7 @@
-"""meowGram adapter: pourOver as a bot in the household lounge.
+"""meowGram adapter: pourOver as a bot in the household lounge and in groups.
 
-Checked against meowGram 2.0.0 (its runbook 13.8 and 13.9, handler/send.go and
-sync.go, chat/message_service.go):
+Checked against meowGram 3.0.1 (its runbook 13.8, 13.9 and 16, handler/send.go and
+sync.go, repository/scoped_messages.go, release-2.1 channels-proposal.md):
 
 - Bots authenticate with HTTP Basic (an LLDAP account in the bot group). The
   server ships with this switched off (BOT_BASIC_AUTH_ENABLED=false).
@@ -13,11 +13,15 @@ sync.go, chat/message_service.go):
   text is a 409. Any 2xx is success.
 - 429 and 503 carry Retry-After in whole seconds.
 
-Channels: 2.0.0 has none, and answers 400 to a send with channel_id, so
-MEOWGRAM_CHANNEL must stay empty until meowGram ships them. When it is set, the
-bot sends channel_id on sync and send and acts only on messages from that
-channel. A message with no channel_id field at all means the server has no
-channels: the bot then stops with ChannelsUnsupported before running any command.
+Where it listens (meowGram 3.0.0 or newer):
+- MEOWGRAM_CHANNEL empty (the default): sync with scope=member, which is the lounge
+  plus every group a person has added the bot to, in one stream. Each reply goes
+  back to the chat its message came from (channel_id on send; none for the lounge).
+  Adding the bot to a group doesn't replay that group's older messages: the cursor
+  is already past them, and pourOver only answers new ones.
+- MEOWGRAM_CHANNEL set to a group's id: sync and send only there.
+A message with no channel_id field at all means the server is older than 3.0.0
+(no groups): the bot then stops with ChannelsUnsupported before running any command.
 
 The trigger (default "@pourover") decides which messages are for pourOver. In
 a dedicated channel it can be switched off (MEOWGRAM_TRIGGER empty): then every
@@ -51,8 +55,8 @@ SEND_PATH = "/api/messages"
 MAX_TEXT = 4000  # characters per message; meowGram counts code points, as len() does
 REPLY_TTL = timedelta(hours=168)  # meowGram forgets idempotency keys after this, so a later resend could post twice
 REFUSED = {400, 409, 413, 415}  # sending the same reply again can never succeed
-CHANNEL_HINT = ("MEOWGRAM_CHANNEL is set, but meowGram 2.0.0 has no channels and rejects channel_id. "
-                "Leave MEOWGRAM_CHANNEL empty until meowGram ships channels.")
+CHANNEL_HINT = ("this meowGram has no groups (it is older than 3.0.0) and rejects channel_id and scope. "
+                "Upgrade meowGram to 3.0.0 or newer.")
 
 
 class MeowGramError(Exception):
@@ -82,7 +86,7 @@ class Message:
     sender_kind: str
     text: str
     created_at: str
-    channel_id: Optional[str] = None  # None: the server sent no such field; "": the lounge
+    channel_id: Optional[str] = None  # None: the server sent no such field (no groups); "": the lounge
 
 
 class MeowGramClient:
@@ -109,10 +113,15 @@ class MeowGramClient:
             params["after_id"] = after_id
         if self.channel_id:
             params["channel_id"] = self.channel_id
+        else:
+            params["scope"] = "member"  # the lounge and the groups the bot is in
         try:
-            r = self._check(self.client.get(self.base + SYNC_PATH, params=params))
+            r = self.client.get(self.base + SYNC_PATH, params=params)
         except httpx.HTTPError as exc:
             raise MeowGramError(f"meowGram unreachable: {exc}") from exc
+        if r.status_code == 400:
+            raise MeowGramError(f"meowGram sync -> 400 ({CHANNEL_HINT}): {r.text[:200]}")
+        self._check(r)
         msgs = [
             Message(
                 id=m["id"],
@@ -127,16 +136,19 @@ class MeowGramClient:
         ]
         return msgs, r.headers.get("X-Has-More", "").lower() == "true"
 
-    def send(self, text: str, idempotency_key: str) -> None:
+    def send(self, text: str, idempotency_key: str, channel_id: str = "") -> None:
+        """Post text to a group (channel_id) or the lounge (""). With MEOWGRAM_CHANNEL set, always there."""
+        channel_id = self.channel_id or channel_id
         try:
             body = {"text_content": text}
-            if self.channel_id:
-                body["channel_id"] = self.channel_id
+            if channel_id:
+                body["channel_id"] = channel_id
             r = self.client.post(self.base + SEND_PATH, json=body, headers={"Idempotency-Key": idempotency_key})
         except httpx.HTTPError as exc:
             raise MeowGramError(f"meowGram unreachable: {exc}") from exc
-        if r.status_code in REFUSED:
-            hint = f" ({CHANNEL_HINT})" if r.status_code == 400 and self.channel_id else ""
+        if r.status_code in REFUSED or (r.status_code == 403 and channel_id):
+            # 403 on a group: the bot isn't in it any more (a person took it out), so it never will be.
+            hint = f" ({CHANNEL_HINT})" if r.status_code == 400 and channel_id else ""
             raise SendRefused(f"meowGram refused a message: {r.status_code} {r.text[:200]}{hint}")
         self._check(r)
 
@@ -207,11 +219,10 @@ class MeowGramBot:
                 return answered
 
     def _process(self, msg: Message) -> int:
-        if self.client.channel_id:
-            if msg.channel_id is None:
-                raise ChannelsUnsupported()
-            if msg.channel_id != self.client.channel_id:
-                return 0  # another channel: not ours, even if the server sent it
+        if msg.channel_id is None:
+            raise ChannelsUnsupported()
+        if self.client.channel_id and msg.channel_id != self.client.channel_id:
+            return 0  # another chat: not ours, even if the server sent it
         if msg.sender_kind == "bot" or (self.bot_username and msg.username.lower() == self.bot_username):
             return 0
         command = addressed(msg.text, self.trigger)
@@ -230,7 +241,7 @@ class MeowGramBot:
         key = f"pourover-reply-{msg.id}"
         parts = split_reply(f"@{msg.username or user.name} ", reply)
         self.store.save_replies([(key if n == 1 else f"{key}-{n}", part) for n, part in enumerate(parts, 1)],
-                                self.now())
+                                self.now(), channel_id=msg.channel_id)
         return 1
 
     def _send_waiting(self) -> None:
@@ -241,14 +252,12 @@ class MeowGramBot:
                 log.error("gave up on reply %s: not delivered within %s", row["key"], REPLY_TTL)
             else:
                 try:
-                    self.client.send(row["text"], idempotency_key=row["key"])
+                    self.client.send(row["text"], idempotency_key=row["key"], channel_id=row["channel_id"])
                 except SendRefused as exc:
                     log.error("dropped reply %s: %s", row["key"], exc)
             self.store.drop_reply(row["key"])
 
     def run(self, stop: threading.Event, interval_s: float = 3.0) -> None:
-        if self.client.channel_id:
-            log.warning("MEOWGRAM_CHANNEL is set: this needs a meowGram newer than 2.0.0, which has no channels")
         wait = interval_s
         while not stop.is_set():
             try:

@@ -1,4 +1,4 @@
-"""meowGram adapter against a fake meowGram that follows the bot API of meowGram 2.0.0."""
+"""meowGram adapter against a fake meowGram that follows the bot API of meowGram 3.0.1 (and 2.0.0's, legacy=True)."""
 
 import base64
 import json
@@ -18,10 +18,15 @@ START = datetime(2026, 11, 10, 3, 45, tzinfo=timezone.utc)
 
 
 class FakeMeowGram:
-    """Lounge with an append-only message list; sync pages by (created_at, id)."""
+    """Lounge and groups with an append-only message list; sync pages by (created_at, id).
 
-    def __init__(self, page_size=500, channels=False):
-        self.channels = channels  # 2.0.0 has none: no channel_id on messages, 400 when a send carries it
+    3.0.1: every message has channel_id (null = the lounge). The bot reads the lounge and the groups in
+    self.groups (the ones a person added it to): scope=member merges them, channel_id=<id> is one group,
+    403 for a group it isn't in. legacy=True is 2.0.0: no channel_id on messages, 400 for scope or channel_id."""
+
+    def __init__(self, page_size=500, legacy=False, groups=("tasks",)):
+        self.legacy = legacy
+        self.groups = set(groups)
         self.fail_sends = []  # one entry per POST: a status, "drop" (no answer) or "lost" (posted, answer lost)
         self.attempts = []
         self.messages = []
@@ -32,10 +37,11 @@ class FakeMeowGram:
         self.auth_seen = set()
         self.bodies = []
         self.sync_params = []
+        self.delivered = []  # (channel_id or None for the lounge, text) per message posted
 
     def post(self, username, text, kind="human", sender_id=None, channel_id=None):
         self.n += 1
-        extra = {"channel_id": channel_id} if self.channels else {}
+        extra = {} if self.legacy else {"channel_id": channel_id}
         self.messages.append({**extra, "id": f"00000000-0000-0000-0000-{self.n:012d}", "sender_id": sender_id or f"sid-{username}",
                               "sender_kind": kind, "username": username, "text_content": text,
                               "created_at": f"2026-11-10T04:{self.n:02d}:00Z"})
@@ -46,12 +52,25 @@ class FakeMeowGram:
             code, self.fail_next = self.fail_next, None
             return httpx.Response(code, headers={"Retry-After": "7"})
         if request.method == "GET":
-            self.sync_params.append(dict(request.url.params))
-            after = request.url.params["after"].replace("Z", "+00:00")
-            after_id = request.url.params.get("after_id", "")
+            params = dict(request.url.params)
+            self.sync_params.append(params)
+            if self.legacy and ("scope" in params or "channel_id" in params):
+                return httpx.Response(400, json={"error": "invalid_query"})
+            if "scope" in params and "channel_id" in params or params.get("scope", "member") != "member":
+                return httpx.Response(400, json={"error": "invalid_query"})
+            if "channel_id" in params and params["channel_id"] not in self.groups:
+                return httpx.Response(403, json={"error": "forbidden"})
+            if "channel_id" in params:
+                visible = {params["channel_id"]}
+            elif "scope" in params:
+                visible = {None} | self.groups
+            else:
+                visible = {None}  # no selector: the lounge only
+            after = params["after"].replace("Z", "+00:00")
+            after_id = params.get("after_id", "")
             key = (datetime.fromisoformat(after), after_id)
-            rows = [m for m in self.messages
-                    if (datetime.fromisoformat(m["created_at"].replace("Z", "+00:00")), m["id"]) > key]
+            rows = [m for m in self.messages if m.get("channel_id") in visible
+                    and (datetime.fromisoformat(m["created_at"].replace("Z", "+00:00")), m["id"]) > key]
             page = rows[: self.page_size]
             headers = {"X-Has-More": "true"} if len(rows) > self.page_size else {}
             return httpx.Response(200, json=page, headers=headers)
@@ -64,14 +83,17 @@ class FakeMeowGram:
             raise httpx.ConnectError("down", request=request)
         if isinstance(fail, int):
             return httpx.Response(fail, headers={"Retry-After": "7"})
-        if set(body) - ({"text_content", "channel_id"} if self.channels else {"text_content"}):
+        if set(body) - ({"text_content"} if self.legacy else {"text_content", "channel_id"}):
             return httpx.Response(400, json={"error": "invalid_body"})
+        if body.get("channel_id") is not None and body["channel_id"] not in self.groups:
+            return httpx.Response(403, json={"error": "forbidden"})
         if not text.strip() or len(text.strip()) > 4000:
             return httpx.Response(400, json={"error": "invalid_text"})
         if dict(self.sent).get(key, text) != text:
             return httpx.Response(409, json={"error": "idempotency_conflict"})
         if key not in dict(self.sent):
             self.sent.append((key, text))
+            self.delivered.append((body.get("channel_id"), text))
         if fail == "lost":
             raise httpx.ReadTimeout("no answer", request=request)
         return httpx.Response(201, json={})
@@ -211,7 +233,7 @@ def channel_bot(tmp_path, fake, channel, trigger):
 
 
 def test_channel_is_sent_and_other_channels_are_ignored(tmp_path):
-    fake = FakeMeowGram(channels=True)
+    fake = FakeMeowGram(groups=("tasks", "other"))
     bot, handled = channel_bot(tmp_path, fake, "tasks", "@pourover")
     fake.post("ravi", "@pourover buy eggs", channel_id="tasks")
     fake.post("ravi", "@pourover buy wine", channel_id="other")  # server should filter; the bot checks anyway
@@ -223,7 +245,7 @@ def test_channel_is_sent_and_other_channels_are_ignored(tmp_path):
 
 
 def test_no_trigger_in_a_dedicated_channel(tmp_path):
-    fake = FakeMeowGram(channels=True)
+    fake = FakeMeowGram()
     bot, handled = channel_bot(tmp_path, fake, "tasks", "")
     fake.post("meera", "kal subah rent dena hai", channel_id="tasks")
     fake.post("pourover-bot", "@meera ok", kind="bot", channel_id="tasks")
@@ -231,11 +253,67 @@ def test_no_trigger_in_a_dedicated_channel(tmp_path):
     assert handled == ["kal subah rent dena hai"]
 
 
-def test_no_channel_sends_no_channel_field(lounge):
+def test_lounge_reply_sends_no_channel_field(lounge):
     fake, bot, _ = lounge
     fake.post("ravi", "@pourover buy eggs")
     bot.poll_once()
-    assert "channel_id" not in fake.sync_params[0] and fake.bodies == [{"text_content": "@ravi ok: buy eggs"}]
+    assert fake.sync_params[0]["scope"] == "member" and "channel_id" not in fake.sync_params[0]
+    assert fake.bodies == [{"text_content": "@ravi ok: buy eggs"}]
+
+
+# ---- groups (meowGram 3.0.0+) ---------------------------------------------
+
+def test_reads_lounge_and_its_groups_and_replies_where_the_message_was(lounge):
+    fake, bot, handled = lounge
+    fake.post("ravi", "@pourover buy eggs")  # the lounge
+    fake.post("meera", "@pourover buy bread", channel_id="tasks")  # a group the bot is in
+    fake.post("ravi", "@pourover buy wine", channel_id="private")  # a group it isn't in: never served
+    assert bot.poll_once() == 2
+    assert [t for _, t, _ in handled] == ["buy eggs", "buy bread"]
+    assert fake.delivered == [(None, "@ravi ok: buy eggs"), ("tasks", "@meera ok: buy bread")]
+
+
+def test_group_still_needs_the_trigger(lounge):
+    fake, bot, handled = lounge
+    fake.post("meera", "dinner at 8?", channel_id="tasks")
+    assert bot.poll_once() == 0 and handled == []
+
+
+def test_unsent_group_reply_survives_a_restart_and_goes_to_its_group(lounge, tmp_path):
+    fake, bot, handled = lounge
+    fake.post("meera", "@pourover buy bread", channel_id="tasks")
+    fake.fail_sends = [503]
+    with pytest.raises(RetryLater):
+        bot.poll_once()
+    again = MeowGramBot(bot.client, bot.handle, bot.users, Store(str(tmp_path / "s.db")), now=lambda: START)
+    again.poll_once()
+    assert fake.delivered == [("tasks", "@meera ok: buy bread")] and len(handled) == 1
+
+
+def test_bot_removed_from_a_group_drops_its_reply(lounge, caplog):
+    fake, bot, _ = lounge
+    fake.post("meera", "@pourover buy bread", channel_id="tasks")
+    fake.post("ravi", "@pourover buy eggs")
+    fake.fail_sends = ["drop"]
+    with pytest.raises(MeowGramError):
+        bot.poll_once()
+    fake.groups.clear()  # a person took the bot out of the group meanwhile
+    bot.poll_once()
+    assert fake.delivered == [(None, "@ravi ok: buy eggs")]  # the group's reply doesn't hold up the others
+    assert bot.store.waiting_replies() == [] and "dropped reply" in caplog.text and "403" in caplog.text
+
+
+def test_old_outbox_gets_a_channel_column(tmp_path):
+    import sqlite3
+    path = str(tmp_path / "old.db")
+    db = sqlite3.connect(path)
+    db.execute("CREATE TABLE outbox (id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, text TEXT NOT NULL,"
+               " created_at TEXT NOT NULL)")
+    db.execute("INSERT INTO outbox (key, text, created_at) VALUES ('k', '@ravi hi', '2026-11-10T03:45:00+00:00')")
+    db.commit()
+    db.close()
+    rows = Store(path).waiting_replies()
+    assert [(r["key"], r["channel_id"]) for r in rows] == [("k", "")]
 
 
 # ---- replies survive a failed send -----------------------------------
@@ -319,21 +397,32 @@ def test_long_reply_arrives_whole_in_several_messages(lounge):
     assert [k for k, _ in fake.sent][:3] == [first, first + "-2", first + "-3"]
 
 
-# ---- a channel on a server without channels ------------------------------
+# ---- a meowGram older than 3.0.0 (no groups) ------------------------------
 
-@pytest.mark.parametrize("trigger", ["@pourover", ""])
-def test_channel_on_meowgram_without_channels_runs_nothing(tmp_path, trigger):
-    fake = FakeMeowGram()
-    bot, handled = channel_bot(tmp_path, fake, "tasks", trigger)
+@pytest.mark.parametrize("channel", ["", "tasks"])
+def test_meowgram_without_groups_runs_nothing_and_says_why(tmp_path, channel):
+    fake = FakeMeowGram(legacy=True)
+    bot, handled = channel_bot(tmp_path, fake, channel, "@pourover")
     fake.post("ravi", "@pourover buy eggs")
-    with pytest.raises(ChannelsUnsupported, match="Leave MEOWGRAM_CHANNEL empty"):
+    with pytest.raises(MeowGramError, match="Upgrade meowGram to 3.0.0"):
         bot.poll_once()
     assert handled == [] and fake.attempts == []
 
 
-def test_run_loop_says_why_the_channel_does_not_work(tmp_path, caplog):
+def test_message_without_channel_field_runs_nothing(tmp_path):
+    """A server that answers the sync but sends no channel_id has no groups: stop before any command."""
     fake = FakeMeowGram()
-    bot, _ = channel_bot(tmp_path, fake, "tasks", "@pourover")
+    bot, handled = channel_bot(tmp_path, fake, "", "@pourover")
+    fake.post("ravi", "@pourover buy eggs")
+    del fake.messages[0]["channel_id"]
+    with pytest.raises(ChannelsUnsupported):
+        bot.poll_once()
+    assert handled == [] and fake.attempts == []
+
+
+def test_run_loop_says_why_it_does_not_work(tmp_path, caplog):
+    fake = FakeMeowGram(legacy=True)
+    bot, _ = channel_bot(tmp_path, fake, "", "@pourover")
     bot.store.set_cursor("meowgram", START.isoformat(), "")
     fake.post("ravi", "@pourover buy eggs")
 
@@ -342,11 +431,11 @@ def test_run_loop_says_why_the_channel_does_not_work(tmp_path, caplog):
             self.set()
 
     bot.run(OnePass())
-    assert "Leave MEOWGRAM_CHANNEL empty" in caplog.text and "Traceback" not in caplog.text
+    assert "Upgrade meowGram to 3.0.0" in caplog.text
 
 
-def test_send_with_channel_refused_by_the_server_names_the_setting(tmp_path):
-    fake = FakeMeowGram()
+def test_send_with_channel_refused_by_the_server_names_the_cause(tmp_path):
+    fake = FakeMeowGram(legacy=True)
     bot, _ = channel_bot(tmp_path, fake, "tasks", "@pourover")
-    with pytest.raises(MeowGramError, match="Leave MEOWGRAM_CHANNEL empty"):
+    with pytest.raises(MeowGramError, match="Upgrade meowGram to 3.0.0"):
         bot.client.send("hi", "k")

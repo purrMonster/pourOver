@@ -6,6 +6,8 @@ pourOver's single record of decisions, changes, work done and work planned. Newe
 
 ## Where we stopped / next step
 
+0. 2026-12-28: owner reviews and merges the groups PR (`claude/meowgram-groups`), then tags `v0.1.3` so the fleet can pin it. See the log entry of that date.
+
 1. Owner: `git pull` on roastery, then rerun the gate eval on Gemma, then Qwen3.5 9B (S1.2.3):
    `.\.venv\Scripts\python -m pourover.evaluate --messages eval/messages.yaml --llm-url http://localhost:9292 --model gemma-4-12b`
 2. Owner: merge pourOver #7, tag `v0.1.0`, make the GHCR package public; then purrbrews-containers #76 gets its digest and the bring-up starts.
@@ -57,6 +59,10 @@ Good enough after release: both use it for two weeks and every reminder that sho
 
 ## Log
 
+- **2026-12-28** · Version set to 0.1.3: pourOver works in meowGram's groups (meowGram issue [#76](https://github.com/purrMonster/meowGram/issues/76), the requirement for a bot API). meowGram 3.0.1 already has the bot API; pourOver was written for 2.0.0's lounge only. With `MEOWGRAM_CHANNEL` empty it now syncs with `scope=member` (the lounge plus every group a person added the bot to) and sends each reply to the chat its message came from; the outbox keeps that chat (`channel_id` column, added to an existing database at start). A 403 on a group reply (the bot was taken out) drops that reply instead of holding up the others. The trigger stays required everywhere. meowGram older than 3.0.0 is refused with an error that says to upgrade. `.env.example` now uses meowGram's HTTPS address, because bot sign-in only works through its proxy.
+  Evidence: `pytest` 170 passed, 6 skipped (37 in `test_meowgram.py`, against a fake that follows 3.0.1's sync and send rules: lounge, member scope, 403 outside a group, 2.0.0 mode). Not checked: a live meowGram; the fleet's bot sign-in is still off.
+  Undo: revert this PR and pin 0.1.2; the added outbox column is ignored by 0.1.2.
+  **Where we stopped / next step:** owner merges, tags `v0.1.3`; the fleet PR for bot sign-in pins it.
 - **2026-12-26** · Version set to 0.1.2, a security release: pourOver refuses to start with an empty, placeholder or short `POUROVER_INBOUND_TOKEN` (#14), because an empty one let `/inbound` requests with no header through. CI actions are pinned by SHA with weekly Dependabot (#15). No behaviour change for a long random token.
   **Where we stopped / next step:** owner merges this PR, then tags `v0.1.2` on its merge commit; a fleet PR pins `ghcr.io/purrmonster/pourover:0.1.2` by digest once the image is on GHCR. Before deploying, check grinder's token is at least 24 random characters.
 - **2026-12-25** · The model gate is passed (S1.2.3): Gemma 4 31B, a private Venice model (`google-gemma-4-31b-it`, thinking and Venice's system prompt off), through a temporary LiteLLM on grinder. Set A: 50 messages, 100% valid, 90% exact (94% ignoring titles), 0 wrong deletes, 0 writes from questions, median 1.73 s. That is exactly the bar, so one more miss would have failed. Missed: m002, m005, m022, m023, m038; the run didn't record what the model answered. From 0.1.1 the eval prints that. Version set to 0.1.1, which carries the meowGram 2.0.0 fixes (#10) and the eval login and spending-cap handling (#11).
