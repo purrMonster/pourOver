@@ -70,12 +70,12 @@ v0.1, not deployed.
 
 - **Vikunja: verified.** The client speaks Vikunja's API v2 and is checked against the real, pinned Vikunja 2.7.0 (the version purrBrews runs) by `scripts/contract-vikunja.sh`: it downloads the release binary, checks its sha256, starts it on localhost with a throwaway SQLite, and runs `tests/contract` (client calls plus the whole service end to end). Bump the version and `scripts/vikunja.sha256` together with the stack.
 - **llama-swap:** accepts `response_format: json_schema` (first real eval runs on roastery, Oct 2026).
-- **meowGram: checked against 2.0.0's source, not yet run against a live server.** The adapter matches the bot API that shipped (Basic-auth bot, polling `GET /api/messages/sync`, `POST /api/messages` with `{"text_content": ...}` and an `Idempotency-Key`; meowGram [runbook](https://github.com/purrMonster/meowGram/blob/v2.0.0/runbook.md) 13.8 and 13.9). Bot sign-in is off in meowGram by default (`BOT_BASIC_AUTH_ENABLED`) and has to be switched on before pourOver can connect.
+- **meowGram: checked against 3.0.1's source, not yet run against a live server.** The adapter matches the bot API (Basic-auth bot, polling `GET /api/messages/sync?scope=member`, `POST /api/messages` with `{"text_content": ..., "channel_id": ...}` and an `Idempotency-Key`; meowGram [runbook](https://github.com/purrMonster/meowGram/blob/main/runbook.md) 13.8, 13.9 and 16). Needs meowGram 3.0.0 or newer: 2.0.0 has no groups and the bot stops with an error that says so. Bot sign-in is off in meowGram by default (`BOT_BASIC_AUTH_ENABLED`) and has to be switched on before pourOver can connect.
 - **To do:** the Compose stack in `purrbrews-containers` (internal only behind Traefik, Gatus check).
 
 ## meowGram
 
-By default pourOver lives in meowGram's shared lounge and only answers messages that start with `@pourover` (`MEOWGRAM_TRIGGER`), replying addressed to the sender:
+By default pourOver reads meowGram's shared lounge and every group a person has added it to, and only answers messages that start with `@pourover` (`MEOWGRAM_TRIGGER`), replying in the same chat, addressed to the sender:
 
 ```
 Ravi:     @pourover kal shaam eggs aur bread lena hai
@@ -83,12 +83,14 @@ pourOver: @ravi Added: Buy eggs → Groceries · Wed 11 Nov 18:00 · #shopping
           Added: Buy bread → Groceries · Wed 11 Nov 18:00 · #shopping
 ```
 
-- **Own channel (not with meowGram 2.0.0):** leave `MEOWGRAM_CHANNEL` empty for now. 2.0.0 has no channels and rejects `channel_id` with a 400; if a channel is set anyway, the bot runs no commands and logs an error that names the setting. Once meowGram ships channels, set it to a channel id and pourOver reads and posts only there (`channel_id` on sync and send; other messages are dropped). In its own channel you can set `MEOWGRAM_TRIGGER=` (empty) so every message is a command.
+- **Groups:** a person adds pourOver's bot account to a group in meowGram (it shows in the member picker once the bot has signed in once). From then on pourOver hears `@pourover` there and answers there; meowGram never shows it a group it isn't in. Adding it doesn't replay the group's older messages. If a person takes it out again, a reply still waiting for that group is dropped (meowGram answers 403), and the others go on.
+- **One group only:** set `MEOWGRAM_CHANNEL` to a group's id and pourOver reads and posts only there. In its own group you can set `MEOWGRAM_TRIGGER=` (empty) so every message is a command.
+- **Older meowGram:** 2.0.0 has no groups and answers 400; the bot then runs no commands and logs an error that says to upgrade meowGram.
 - **Long replies** (over meowGram's 4,000 characters) are split between lines into several messages, each addressed to the sender.
 - It ignores other bots (itself included) and senders not in `config/users.yaml` (`meowgram_id` is the meowGram username).
 - On first start it begins from "now"; it never replays old chat.
 - The cursor and the ids of handled messages live in SQLite, so a restart resumes where it stopped and nothing is filed twice.
-- Replies are stored before they are sent. If meowGram is busy or unreachable, the same reply is resent with the same `Idempotency-Key` until it is accepted, without running the command again. It gives up after 7 days, when meowGram forgets the key, and drops a reply meowGram refuses for good (400, 409, 413, 415), with an error in the log. Only a crash while a command is running can still lose its reply.
+- Replies are stored before they are sent. If meowGram is busy or unreachable, the same reply is resent with the same `Idempotency-Key` until it is accepted, without running the command again. It gives up after 7 days, when meowGram forgets the key, and drops a reply meowGram refuses for good (400, 409, 413, 415, and 403 for a group it was taken out of), with an error in the log. Only a crash while a command is running can still lose its reply.
 - 429/503 from meowGram are honoured with `Retry-After`; other errors back off up to 5 minutes.
 
 ## Vikunja notes

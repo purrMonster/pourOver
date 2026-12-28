@@ -30,9 +30,9 @@ Stack: Python 3.13, FastAPI, SQLite (WAL), httpx, Pydantic; Docker image on GHCR
 ## Open points
 1. Done 2026-12-25: v0.1.1 tagged, published and pinned in purrbrews-containers.
 2. Done 2026-12-25: Gemma 4 31B on Venice passed the gate, exactly at 90% (see Model quality). Set B not run on it.
-3. Try the meowGram adapter against a live meowGram 2.0.0 (needs point 5). It was checked against 2.0.0's
-   source on 2026-12-24 ([runbook 13.8 and 13.9](https://github.com/purrMonster/meowGram/blob/v2.0.0/runbook.md)): names match; long replies,
-   resending and the channel setting were fixed. Keep `MEOWGRAM_CHANNEL` empty until meowGram ships channels.
+3. Try the meowGram adapter against a live meowGram 3.0.1 (needs point 5). Checked against 2.0.0's source on
+   2026-12-24 and against 3.0.1's on 2026-12-28: it now reads the lounge and the groups it's added to and replies
+   where the message came from (meowGram issue [#76](https://github.com/purrMonster/meowGram/issues/76)).
 4. Bring-up on grinder (LLM service account, Vikunja tokens, setup, Gatus alert test): purrbrews-containers
    [stacks/automation/pourover/README.md](https://github.com/purrMonster/purrbrews-containers/blob/main/stacks/automation/pourover/README.md).
 5. Turn on meowGram's bot sign-in (a separate auth change in purrbrews-containers, per its 2026-10-23 entry).

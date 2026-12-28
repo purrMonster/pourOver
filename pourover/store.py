@@ -43,7 +43,8 @@ CREATE TABLE IF NOT EXISTS outbox (
   id INTEGER PRIMARY KEY,
   key TEXT NOT NULL UNIQUE,
   text TEXT NOT NULL,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  channel_id TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS queue (
   id INTEGER PRIMARY KEY,
@@ -64,6 +65,10 @@ class Store:
         with self.lock:
             self.db.execute("PRAGMA journal_mode=WAL")
             self.db.executescript(SCHEMA)
+            # 0.1.2 and older made the outbox without channel_id (every reply went to the lounge).
+            cols = {r["name"] for r in self.db.execute("PRAGMA table_info(outbox)")}
+            if "channel_id" not in cols:
+                self.db.execute("ALTER TABLE outbox ADD COLUMN channel_id TEXT NOT NULL DEFAULT ''")
 
     def _exec(self, sql: str, args=()):
         with self.lock:
@@ -130,14 +135,15 @@ class Store:
         cur = self._exec("INSERT OR IGNORE INTO seen VALUES (?,?)", (channel, message_id))
         return cur.rowcount == 1
 
-    def save_replies(self, replies: list[tuple[str, str]], now: datetime) -> None:
-        """Keep (idempotency key, text) pairs until they are delivered. One statement: all parts or none."""
-        rows = ",".join("(?,?,?)" for _ in replies)
-        self._exec(f"INSERT OR IGNORE INTO outbox (key, text, created_at) VALUES {rows}",
-                   [v for key, text in replies for v in (key, text, now.isoformat())])
+    def save_replies(self, replies: list[tuple[str, str]], now: datetime, channel_id: str = "") -> None:
+        """Keep (idempotency key, text) pairs until they are delivered, with the chat they go to
+        ("" = the lounge). One statement: all parts or none."""
+        rows = ",".join("(?,?,?,?)" for _ in replies)
+        self._exec(f"INSERT OR IGNORE INTO outbox (key, text, created_at, channel_id) VALUES {rows}",
+                   [v for key, text in replies for v in (key, text, now.isoformat(), channel_id)])
 
     def waiting_replies(self) -> list[sqlite3.Row]:
-        return self._exec("SELECT key, text, created_at FROM outbox ORDER BY id").fetchall()
+        return self._exec("SELECT key, text, created_at, channel_id FROM outbox ORDER BY id").fetchall()
 
     def drop_reply(self, key: str) -> None:
         self._exec("DELETE FROM outbox WHERE key=?", (key,))
