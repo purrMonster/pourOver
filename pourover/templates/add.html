@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Add a task · pourOver{% endblock %}
+{% block main %}
+<main class="sheet">
+{{ cats.back("/", "Back to Today") }}
+<div class="hero">{{ cats.face("siamese", "mid") }}<h1>Add a task</h1></div>
+<form class="write" method="post" action="/add">
+<input type="hidden" name="once" value="{{ once }}">
+<label for="text">What needs doing?</label>
+<textarea id="text" name="text" rows="3" maxlength="2000" required autofocus aria-describedby="how{{ " problem" if problem }}">{{ text }}</textarea>
+{% if problem %}<p id="problem" class="problem" role="alert">{{ problem }}</p>{% endif %}
+<p id="how" class="muted">Write it the way you’d text it: “pay rent tomorrow 6 pm” or “kal shaam eggs lena hai”.</p>
+<button class="primary" data-busy="Adding…">Add a task</button>
+</form>
+</main>
+{% endblock %}

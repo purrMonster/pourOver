@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ c.title }} · pourOver{% endblock %}
+{% block main %}
+<main class="sheet">
+{{ cats.back("/" if day == "today" else "/?day=" ~ day, "Back to the list") }}
+<div class="hero"><span class="faces">{% for k in cats_ %}{{ cats.face(k, "mid") }}{% endfor %}</span><h1>{{ c.title }}</h1></div>
+<dl class="card">
+<div><dt>For</dt><dd>{{ who }}</dd></div>
+<div><dt>When</dt><dd{% if late %} class="late"{% endif %}>{{ when }}</dd></div>
+{% if c.repeat %}<div><dt>Repeats</dt><dd>{{ c.repeat }}</dd></div>{% endif %}
+{% if c.project %}<div><dt>List</dt><dd>{{ c.project }}</dd></div>{% endif %}
+{% if maker != who %}<div><dt>Added by</dt><dd>{{ maker }}</dd></div>{% endif %}
+</dl>
+<form class="actions" method="post" action="/done"><input type="hidden" name="id" value="{{ c.id }}"><input type="hidden" name="day" value="{{ day }}"><button class="primary">Mark done</button></form>
+{% if mine %}<p class="card danger"><a href="/task/{{ c.id }}/delete">Delete this task</a></p>{% endif %}
+</main>
+{% endblock %}

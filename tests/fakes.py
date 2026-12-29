@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime
 
 from pourover.config import User
@@ -21,6 +22,8 @@ class FakeVikunja:
         self.calls: list[tuple] = []
         self.next_id = 500
         self.fail_on_create = False
+        self.down = False
+        self.makers: dict[int, str] = {}  # task id -> who wrote it down, when that isn't who has it
 
     def world(self, owners, names):
         w = World(projects=list(self.projects), labels=list(self.labels), users=names,
@@ -42,6 +45,23 @@ class FakeVikunja:
         self.tasks[task_id] = TaskRef(t.id, t.title, t.project, t.owner, t.due_at, True)
         self.calls.append(("complete", task_id))
         return {"done": True}
+
+    def reopen(self, task_id):
+        self.tasks[task_id] = replace(self.tasks[task_id], done=False)
+        self.calls.append(("reopen", task_id))
+        return {"done": False}
+
+    def board(self, since):
+        if self.down:
+            raise RuntimeError("Vikunja unreachable")
+        ids = {"user_a": 1, "user_b": 2}
+        raw = [{"id": t.id, "title": t.title, "project_id": self.projects[t.project], "done": t.done,
+                "created_by": {"id": ids.get(self.makers.get(t.id, t.owner), 99)},
+                "assignees": [{"id": ids[t.owner]}] if t.id in self.makers else None,
+                "due_date": t.due_at.isoformat() if t.due_at else "0001-01-01T00:00:00Z",
+                "repeat_after": 0, "repeat_mode": 0} for t in self.tasks.values()]
+        return ({i: p for p, i in self.projects.items()}, [t for t in raw if not t["done"]],
+                [t for t in raw if t["done"]])
 
     def delete(self, task_id):
         self.tasks.pop(task_id)

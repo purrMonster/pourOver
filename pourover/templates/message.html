@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · pourOver{% endblock %}
+{% block main %}
+<main class="sheet message">
+<div class="hero">{{ cats.face("siamese", "mid") }}<h1>{{ title }}</h1>{% if text %}<p>{{ text }}</p>{% endif %}</div>
+{% if button %}<div class="actions"><a class="primary" href="{{ button[1] }}">{{ button[0] }}</a></div>{% endif %}
+</main>
+{% endblock %}
