@@ -22,7 +22,7 @@ Stack: Python 3.13, FastAPI, SQLite (WAL), httpx, Pydantic; Docker image on GHCR
 | Area | State | Evidence |
 |---|---|---|
 | Code | built: fast path, model path, validator, queue, Vikunja v2 client, meowGram polling bot, ntfy output | [README](README.md), PRs [#1](https://github.com/purrMonster/pourOver/pull/1)–[#7](https://github.com/purrMonster/pourOver/pull/7) on main |
-| Release | v0.1.1 (2026-12-25), image `ghcr.io/purrmonster/pourover:0.1.1`. Don't pin v0.1.0: it doesn't work with meowGram 2.0.0 | [tags](https://github.com/purrMonster/pourOver/tags) |
+| Release | v0.1.4 (2026-12-30, web pages; once its tag is published), image `ghcr.io/purrmonster/pourover:0.1.4`. Don't pin v0.1.0: it doesn't work with meowGram 2.0.0 | [tags](https://github.com/purrMonster/pourOver/tags) |
 | Web pages | built, off by default (`POUROVER_WEB_TOKEN`); needs a login route in the fleet | [README](README.md#web-pages) |
 | Deployment | Not started. The fleet pins 0.1.1 and LiteLLM's `pourover` model; its first start needs the stack fixes in fleet PR 147 | [fleet PR 143](https://github.com/purrMonster/purrbrews-containers/pull/143), [fleet PR 147](https://github.com/purrMonster/purrbrews-containers/pull/147) |
 | Tests / CI | passing on main (`ci` and `release` green on 5e4e801); Vikunja contract test runs locally only | [ci.yml](.github/workflows/ci.yml), [contract-vikunja.sh](scripts/contract-vikunja.sh) |
