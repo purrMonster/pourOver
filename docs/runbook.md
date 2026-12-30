@@ -6,7 +6,7 @@ pourOver's single record of decisions, changes, work done and work planned. Newe
 
 ## Where we stopped / next step
 
-0. 2026-12-28: owner reviews and merges the groups PR (`claude/meowgram-groups`), then tags `v0.1.3` so the fleet can pin it. See the log entry of that date.
+0. 2026-12-30: owner merges the 0.1.4 pull request, then publishes `v0.1.4` as a GitHub release, so the fleet can pin it. See the log entry of that date.
 
 1. Owner: `git pull` on roastery, then rerun the gate eval on Gemma, then Qwen3.5 9B (S1.2.3):
    `.\.venv\Scripts\python -m pourover.evaluate --messages eval/messages.yaml --llm-url http://localhost:9292 --model gemma-4-12b`
@@ -60,6 +60,9 @@ Good enough after release: both use it for two weeks and every reminder that sho
 
 ## Log
 
+- **2026-12-30** · Version set to 0.1.4, which adds the web pages (#23). They stay off until `POUROVER_WEB_TOKEN` is set, so nothing changes for an install that only updates. New dependency: Jinja2.
+  Evidence: `ci` and `release` passed on the merge commit 005edd1. The live contract test, which covers the calls the pages make, passed against Vikunja 2.8.0, the version the fleet runs.
+  **Where we stopped / next step:** owner merges this PR and publishes `v0.1.4`; then a fleet PR pins the image by digest and adds the pages' login route.
 - **2026-12-29** · Web pages added: Today with a cat for each person, the days after, one task, adding as text. The owner asked for a redesign in the house look and picked "two big cats" from three drafts; v1 had no pages. Off unless `POUROVER_WEB_TOKEN` is set. New dependency: Jinja2.
   Evidence: unit tests, plus the live contract test against Vikunja 2.7.0 (assignees, done today, reopen). Not checked: a real phone, Vikunja 2.8.0, a real login in front.
   Undo: leave the token empty, or revert.
