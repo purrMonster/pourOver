@@ -93,6 +93,22 @@ pourOver: @ravi Added: Buy eggs → Groceries · Wed 11 Nov 18:00 · #shopping
 - Replies are stored before they are sent. If meowGram is busy or unreachable, the same reply is resent with the same `Idempotency-Key` until it is accepted, without running the command again. It gives up after 7 days, when meowGram forgets the key, and drops a reply meowGram refuses for good (400, 409, 413, 415, and 403 for a group it was taken out of), with an error in the log. Only a crash while a command is running can still lose its reply.
 - 429/503 from meowGram are honoured with `Retry-After`; other errors back off up to 5 minutes.
 
+## Web pages
+
+Off by default. With them on, pourOver also shows who has what today, the days after, and one task, and takes a new task as text. Tasks still live only in Vikunja.
+
+| Phone, by day | Phone, by night |
+| --- | --- |
+| <img src="docs/screens/phone-day.jpg" width="280" alt="Today: Ravi's tasks under an orange cat, Meera's under a black and white cat"> | <img src="docs/screens/phone-night.jpg" width="280" alt="The same screen in dark colours"> |
+
+- **Sign-in is the reverse proxy's job.** Set `POUROVER_WEB_TOKEN` (24 random characters or more). On the pages' route, the proxy must ask for a login, pass the name on as `Remote-User`, and add the token as `X-Pourover-Web-Token`. The proxy must overwrite both headers if a browser sends them. Without the right token, pourOver answers 401.
+- **Who's who:** the login name is matched to `web_user` in `config/users.yaml`, or to `meowgram_id` when that isn't set. `coat` picks a person's cat.
+- **Whose task it is:** whoever it's assigned to; with nobody assigned, whoever added it.
+- **Ticking** works on anyone's task, as in chat, and so does unticking. A repeating task re-opens with its next date, so it can't be unticked here.
+- **Deleting** works only on tasks you added, on a page that asks first. Undo removes what you just added.
+- **Adding** goes through the same path as a chat message. Every tap and message leaves a row in the command log.
+- Vikunja token permissions are the same as before; reopening uses the task update permission.
+
 ## Vikunja notes
 
 - API v2 (`/api/v2`). v1 is frozen at 2.4.0 and its `/tasks/all` already fails on 2.7.0.

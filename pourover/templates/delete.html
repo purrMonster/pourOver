@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Delete a task · pourOver{% endblock %}
+{% block main %}
+<main class="sheet">
+{{ cats.back("/task/" ~ c.id, "Back to the task") }}
+<div class="hero"><h1>Delete “{{ c.title }}”?</h1><p>It goes from Vikunja too, and can’t be brought back.</p></div>
+<div class="actions">
+<form method="post" action="/delete"><input type="hidden" name="id" value="{{ c.id }}"><button class="danger">Delete this task</button></form>
+<a class="outlined" href="/task/{{ c.id }}">Keep it</a>
+</div>
+</main>
+{% endblock %}

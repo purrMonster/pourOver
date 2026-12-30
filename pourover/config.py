@@ -18,6 +18,8 @@ class User:
     vikunja_token: str
     ntfy_topic: str | None = None
     ntfy_token: str | None = None
+    web_user: str = ""  # login name on the web pages; empty = same as meowgram_id
+    coat: str = ""  # cat coat on the web pages; empty = picked from the key
 
 
 @dataclass(frozen=True)
@@ -41,6 +43,14 @@ class Settings:
     meowgram_trigger: str = "@pourover"
     meowgram_channel: str = ""
     meowgram_poll_s: float = 3.0
+    web_token: str = ""  # empty = no web pages
+    web_user_header: str = "Remote-User"
+
+    def user_by_web(self, login: str) -> User | None:
+        login = login.strip().lower()
+        if not login:
+            return None
+        return next((u for u in self.users.values() if (u.web_user or u.meowgram_id).lower() == login), None)
 
     def user_by_meowgram(self, meowgram_id: str) -> User | None:
         return next((u for u in self.users.values() if u.meowgram_id == str(meowgram_id)), None)
@@ -62,6 +72,8 @@ def load_users(path: str, env: dict[str, str]) -> dict[str, User]:
             vikunja_token=token,
             ntfy_topic=u.get("ntfy_topic"),
             ntfy_token=env.get(u["ntfy_token_env"]) if u.get("ntfy_token_env") else None,
+            web_user=str(u.get("web_user") or ""),
+            coat=str(u.get("coat") or ""),
         )
     return users
 
@@ -70,19 +82,29 @@ PLACEHOLDER_TOKENS = {"change-me-long-random-string", "REPLACE_ME", "changeme"}
 MIN_TOKEN_LENGTH = 24
 
 
+def _shared_token(env: dict[str, str], name: str) -> str:
+    token = (env.get(name) or "").strip()
+    if not token or token in PLACEHOLDER_TOKENS or len(token) < MIN_TOKEN_LENGTH:
+        raise RuntimeError(
+            f"{name} must be a random string of at least {MIN_TOKEN_LENGTH} characters, "
+            "not empty or the .env.example placeholder"
+        )
+    return token
+
+
+def web_token(env: dict[str, str]) -> str:
+    """The shared X-Pourover-Web-Token. Empty means the web pages are off; anything else must be a real secret,
+    because whoever knows it can name any user."""
+    return _shared_token(env, "POUROVER_WEB_TOKEN") if (env.get("POUROVER_WEB_TOKEN") or "").strip() else ""
+
+
 def inbound_token(env: dict[str, str]) -> str:
     """The shared X-Pourover-Token, refused when empty, a placeholder or short.
 
     An empty token would let a request with no header through, because
     hmac.compare_digest("", "") is True.
     """
-    token = (env.get("POUROVER_INBOUND_TOKEN") or "").strip()
-    if not token or token in PLACEHOLDER_TOKENS or len(token) < MIN_TOKEN_LENGTH:
-        raise RuntimeError(
-            f"POUROVER_INBOUND_TOKEN must be a random string of at least {MIN_TOKEN_LENGTH} characters, "
-            "not empty or the .env.example placeholder"
-        )
-    return token
+    return _shared_token(env, "POUROVER_INBOUND_TOKEN")
 
 
 def load_settings(env: dict[str, str] | None = None) -> Settings:
@@ -107,4 +129,6 @@ def load_settings(env: dict[str, str] | None = None) -> Settings:
         meowgram_trigger=env.get("MEOWGRAM_TRIGGER", "@pourover"),
         meowgram_channel=env.get("MEOWGRAM_CHANNEL", ""),
         meowgram_poll_s=float(env.get("MEOWGRAM_POLL_S", "3")),
+        web_token=web_token(env),
+        web_user_header=env.get("POUROVER_WEB_USER_HEADER") or "Remote-User",
     )

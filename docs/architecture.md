@@ -44,6 +44,7 @@ meowGram bot ──► POST /inbound (adapter token, sender id, text)
 | `service` | Confirm flow, undo, applying plans, replies, queue draining |
 | `store` | SQLite (WAL): command log, pending confirms, queue |
 | `ntfy` | Output only |
+| `board`, `web` | Optional web pages: who has what, by day. Read from Vikunja on every view; sign-in by the reverse proxy |
 | `evaluate` | Scores the planner against the eval set; writes a report per model |
 
 ## The plan
@@ -63,7 +64,7 @@ The only thing the model (or the fast path) may produce. Same format as the eval
 - **Fenced text.** The message enters the prompt between markers, labelled as data.
 - **Closed world.** Plans may only name existing projects, labels, users and open tasks.
 - **Deletes.** Own tasks only, checked twice (planner and at apply time), and only after "yes".
-- **Identity.** The adapter sends the meowGram sender id with a shared token; pourOver maps it to a Vikunja user and token. Unknown senders are refused.
+- **Identity.** The adapter sends the meowGram sender id with a shared token; pourOver maps it to a Vikunja user and token. Unknown senders are refused. The web pages take the name from the reverse proxy, only with their own shared token, and accept forms only from their own origin.
 - **Secrets.** Only in env; `.env.example` and `config/users.example.yaml` hold placeholders.
 
 ## Deployment

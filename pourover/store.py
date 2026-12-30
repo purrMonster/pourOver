@@ -88,6 +88,13 @@ class Store:
         )
         return cur.lastrowid
 
+    def command(self, command_id: int, sender: str) -> Optional[sqlite3.Row]:
+        return self._exec("SELECT * FROM command WHERE id=? AND sender=?", (command_id, sender)).fetchone()
+
+    @staticmethod
+    def created_by(command: sqlite3.Row) -> list[int]:
+        return json.loads(command["created_task_ids"] or "[]")
+
     def last_created(self, sender: str) -> list[int]:
         row = self._exec(
             "SELECT created_task_ids FROM command WHERE sender=? AND created_task_ids != '[]' ORDER BY id DESC LIMIT 1",

@@ -15,6 +15,7 @@ from datetime import datetime, timedelta, timezone
 import httpx
 import pytest
 
+from pourover import board
 from pourover.config import User
 from pourover.schema import CreateTask, Repeat
 from pourover.service import Service
@@ -138,6 +139,29 @@ def test_service_end_to_end_without_a_model(household, tmp_path):
     assert svc.handle(a, "yes") == "Deleted: Batteries"
     assert "Inbox" in svc.handle(a, "remind me to call the bank friday 5pm")  # no model: timed message to Inbox
     assert svc.handle(a, "done call the bank").startswith("Done: Call the bank ✓")
+
+
+def test_board_done_today_and_reopen(household):
+    users, projects = household
+    a, b = users["user_a"], users["user_b"]
+    v = Vikunja(URL, a.vikunja_token)
+    _, project_ids, _ = v.world({}, {})
+    task = v.create(CreateTask(title="Water the plants", project="Home", labels=[], assignee="user_b",
+                               due_at="2026-11-10T09:00:00+05:30"), project_ids["Home"], [], b.vikunja_user_id)
+    midnight = datetime.now(IST).replace(hour=0, minute=0, second=0, microsecond=0)
+    names, open_tasks, _ = v.board(midnight)
+    raw = next(t for t in open_tasks if t["id"] == task["id"])
+    c = board.card(raw, names, {u.vikunja_user_id: k for k, u in users.items()}, IST)
+    assert (c.project, c.holders, c.maker, c.due.hour) == ("Home", ("user_b",), "user_a", 9)
+
+    Vikunja(URL, b.vikunja_token).complete(task["id"])  # Meera ticks it off, Ravi sees it done
+    _, open_tasks, done = v.board(midnight)
+    assert task["id"] not in {t["id"] for t in open_tasks} and task["id"] in {t["id"] for t in done}
+    assert task["id"] not in {t["id"] for t in v.done_since(midnight + timedelta(days=2))}
+
+    v.reopen(task["id"])
+    raw = next(t for t in v.open_tasks() if t["id"] == task["id"])
+    assert datetime.fromisoformat(raw["due_date"]) == datetime(2026, 11, 10, 9, 0, tzinfo=IST)
 
 
 class _NoNtfy:

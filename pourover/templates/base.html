@@ -1,0 +1,24 @@
+{% import "cats.html" as cats %}
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{% block title %}pourOver{% endblock %}</title>
+<meta name="theme-color" content="#FBFAFE" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0E0B16" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="pourOver">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="/static/manifest.webmanifest" crossorigin="use-credentials">
+<link rel="icon" href="/static/icon.svg?v={{ version }}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/icon-180.png?v={{ version }}">
+<link rel="preload" href="/static/figtree.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/app.css?v={{ version }}">
+<script src="/static/app.js?v={{ version }}" defer></script>
+</head>
+<body class="top-{{ lights[0] }} bottom-{{ lights[1] }}"{% block body %}{% endblock %}>
+{% block main %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · pourOver{% endblock %}
+{% block main %}
+<main class="sheet">
+{{ cats.back("/", "Back to Today") }}
+<div class="hero">{{ cats.face("siamese", "mid") }}<h1>{{ title }}</h1>{% if text %}<p>{{ text }}</p>{% endif %}</div>
+<p class="muted wrote">You wrote “{{ wrote }}”</p>
+{% if made or picks %}
+<ul class="card">
+{% for c in made or picks %}
+<li class="row"><a href="/task/{{ c.id }}"><span class="faces lead">{% for k in c.holders %}{{ cats.face(look[k], "small") }}{% endfor %}</span><span class="what"><span class="name">{{ c.title }}</span><span class="muted small">{{ [when(c.due, now), c.repeat, c.project, "for " ~ people(c) if c.holders else ""]|select|join(", ") }}</span></span></a></li>
+{% endfor %}
+</ul>
+{% endif %}
+<div class="actions">
+<a class="primary" href="/">Go to Today</a>
+{% if made %}<form method="post" action="/said/{{ command_id }}/undo"><button class="outlined">Undo</button></form>{% endif %}
+</div>
+</main>
+{% endblock %}

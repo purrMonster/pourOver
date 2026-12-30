@@ -28,7 +28,9 @@ class Backend(Protocol):
     def world(self, owners: dict[int, str], names: dict[str, str]) -> tuple[World, dict, dict]: ...
     def create(self, op: CreateTask, project_id: int, label_ids: list[int], assignee_id: Optional[int]) -> dict: ...
     def complete(self, task_id: int) -> dict: ...
+    def reopen(self, task_id: int) -> dict: ...
     def delete(self, task_id: int) -> None: ...
+    def board(self, since: datetime) -> tuple[dict[int, str], list[dict], list[dict]]: ...
 
 
 @dataclass
@@ -38,6 +40,7 @@ class Reply:
     path: Optional[str] = None
     plan: Optional[Plan] = None
     created: Optional[list[int]] = None
+    log_id: int = 0
 
 
 class Service:
@@ -55,6 +58,10 @@ class Service:
 
     # ---- entry point -------------------------------------------------
     def handle(self, user: User, text: str, channel: str = "meowgram") -> str:
+        return self.run(user, text, channel).text
+
+    def run(self, user: User, text: str, channel: str) -> Reply:
+        """handle(), with the outcome and the log row's id for callers that draw their own answer."""
         started = clock.monotonic()
         now = self.now()
         try:
@@ -63,17 +70,52 @@ class Service:
             log.exception("command failed")
             reply = Reply(f"Something broke on my side: {exc}. Check Vikunja before retrying.", "error")
             self.ntfy.send(user.ntfy_topic, user.ntfy_token, f"pourOver error on '{text}': {exc}", "pourOver error")
-        self.store.log(
+        reply.log_id = self.store.log(
             now=now, sender=user.key, channel=channel, text=text, path=reply.path,
             plan=reply.plan.model_dump_json() if reply.plan else None, outcome=reply.outcome, reply=reply.text,
             created_task_ids=reply.created, latency_ms=int((clock.monotonic() - started) * 1000),
         )
-        return reply.text
+        return reply
+
+    # ---- taps on the web pages -----------------------------------------
+    def tap(self, user: User, action: str, task_id: int) -> str:
+        """Mark done, reopen or delete one task by id. Returns the task's title.
+
+        Raises LookupError when the task isn't there to change, PermissionError for a delete of someone
+        else's task. Every tap leaves a row in the command log, like a message does.
+        """
+        now = self.now()
+        backend = self.backend_for(user)
+        outcome, title = "error", str(task_id)
+        try:
+            _, open_tasks, done = backend.board(now.replace(hour=0, minute=0, second=0, microsecond=0))
+            task = next((t for t in (done if action == "reopen" else open_tasks) if t["id"] == task_id), None)
+            if task is None:
+                outcome = "no_task"
+                raise LookupError(task_id)
+            title = task["title"]
+            if action == "delete":
+                if self.owners.get((task.get("created_by") or {}).get("id")) != user.key:
+                    outcome = "refused"
+                    raise PermissionError(task_id)
+                backend.delete(task_id)
+            elif action == "done":
+                backend.complete(task_id)
+            elif action == "reopen":
+                backend.reopen(task_id)
+            else:
+                raise ValueError(action)
+            outcome = "applied"
+            return title
+        finally:
+            self.store.log(now=now, sender=user.key, channel="web", text=f"{action} #{task_id}: {title}",
+                           path="tap", plan=None, outcome=outcome, reply="")
 
     def _handle(self, user: User, text: str, channel: str, now: datetime) -> Reply:
         backend = self.backend_for(user)
 
-        pending = self.store.pop_pending(user.key)
+        # A waiting "yes?" belongs to the chat it was asked in; the web pages ask with a button instead.
+        pending = self.store.pop_pending(user.key) if channel != "web" else None
         if pending is not None:
             if YES.match(text):
                 plan = Plan.model_validate_json(pending["plan"])
@@ -90,7 +132,7 @@ class Service:
             if not ids:
                 return Reply(f"Nothing of yours to undo. {replies.NOTHING_CHANGED}", "no_plan", "fast")
             plan = Plan(kind="plan", ops=[DeleteTask(task_id=i) for i in ids])
-            return self._ask_confirm(user, world, plan, "fast", now)
+            return self._ask_confirm(user, world, plan, "fast", now, channel)
 
         result = make_plan(text, user.key, world, now, self.model)
         return self._respond(user, backend, world, result, text, channel, now)
@@ -114,16 +156,18 @@ class Service:
             target = next((op.task_id for op in plan.ops or [] if isinstance(op, DeleteTask)), None)
             return Reply(replies.refused(world.task(target) if target else None, world), "refused", result.path, plan)
         if plan.destructive:
-            return self._ask_confirm(user, world, plan, result.path, now)
+            return self._ask_confirm(user, world, plan, result.path, now, channel)
         reply = self._apply(user, backend, world, plan, result.path, now)
         if result.path == "fallback":
             reply.text += " " + replies.OFFLINE_NOTE
         return reply
 
-    def _ask_confirm(self, user: User, world: World, plan: Plan, path: str, now: datetime) -> Reply:
+    def _ask_confirm(self, user: User, world: World, plan: Plan, path: str, now: datetime,
+                     channel: str) -> Reply:
         titles = [world.task(op.task_id).title for op in plan.ops if isinstance(op, DeleteTask)]
         summary = ", ".join(f"'{t}'" for t in titles)
-        self.store.set_pending(user.key, plan.model_dump_json(), summary, now)
+        if channel != "web":
+            self.store.set_pending(user.key, plan.model_dump_json(), summary, now)
         return Reply(f"Delete {summary}? Reply yes to delete; anything else keeps it.", "awaiting_confirm", path, plan)
 
     # ---- applying ----------------------------------------------------
@@ -188,7 +232,7 @@ class Service:
             result = make_plan(item["text"], user.key, world, now, self.model)
             if result.path == "queue":
                 break  # still napping; try again next round
-            reply = self._respond(user, backend, world, result, item["text"], item["channel"], now)
+            reply = self._respond(user, backend, world, result, item["text"], "queue", now)
             self.store.set_status(item["id"], "done")
             self.store.log(now=now, sender=user.key, channel="queue", text=item["text"], path=reply.path,
                            plan=reply.plan.model_dump_json() if reply.plan else None, outcome=reply.outcome,

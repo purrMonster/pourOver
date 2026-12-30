@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}{{ b.title }} · pourOver{% endblock %}
+{% block body %} data-fresh{% endblock %}
+{% block main %}
+{% set q = "" if b.key == "today" else "?day=" ~ b.key %}
+<div class="board">
+<main>
+<header class="top">
+{% if b.key != "today" %}{{ cats.back("/", "Back to Today") }}{% endif %}
+<div><h1>{{ b.title }}</h1><p class="muted">{{ b.line }}</p></div>
+<a class="glass add" href="/add">{{ cats.icon("plus") }}Add a task</a>
+</header>
+{% if not b.left and b.key == "today" %}
+<p class="all-done">Nothing left today. A good time for a nap.</p>
+{% endif %}
+<div class="people">
+{% for p in b.people if p.rows or p.done or b.key == "today" %}
+<section aria-labelledby="who-{{ loop.index }}">
+<div class="who">
+{% if p.coat %}<span class="peek">{{ cats.face(p.coat, "big") }}</span>{% endif %}
+<h2 id="who-{{ loop.index }}">{{ p.name }}</h2>
+{% if p.rows %}<span class="muted small">{{ p.rows|length }} to do</span>{% endif %}
+</div>
+<ul class="card">
+{% for r in p.rows %}
+<li class="row">
+<form method="post" action="/done"><input type="hidden" name="id" value="{{ r.card.id }}"><input type="hidden" name="day" value="{{ b.key }}"><button class="tick" aria-label="Mark {{ r.card.title }} done"><span></span></button></form>
+<a href="/task/{{ r.card.id }}{{ q }}"><span class="what"><span class="name">{{ r.card.title }}</span><span class="muted small">{{ r.card.project }}</span></span>
+{% if r.when %}<span class="small when {{ "late" if r.late else "muted" }}">{{ r.when }}</span>{% endif %}</a>
+</li>
+{% endfor %}
+{% for c in p.done %}
+<li class="row done">
+<form method="post" action="/reopen"><input type="hidden" name="id" value="{{ c.id }}"><button class="tick" aria-label="Mark {{ c.title }} not done"><span>{{ cats.icon("tick") }}</span></button></form>
+<span class="line muted">{{ c.title }}<span class="small">Done today</span></span>
+</li>
+{% endfor %}
+{% if not p.rows and not p.done %}<li class="none muted">Nothing for {{ "you" if p.name == "You" else p.name }} today</li>{% endif %}
+</ul>
+</section>
+{% else %}
+<p class="muted">Nothing to do.</p>
+{% endfor %}
+</div>
+</main>
+{% if b.days|length > 1 %}
+<nav class="days" aria-labelledby="days"><h2 id="days">Days</h2>
+{% for d in b.days %}
+<a href="/{{ "" if d.key == "today" else "?day=" ~ d.key }}"{% if d.current %} aria-current="page"{% endif %}><span class="what"><span class="name">{{ d.name }}</span><span class="small sub">{{ d.line }}</span></span><span class="faces">{% for c in d.coats %}{{ cats.face(c, "small") }}{% endfor %}</span></a>
+{% endfor %}
+</nav>
+{% endif %}
+</div>
+{% endblock %}

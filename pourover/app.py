@@ -18,6 +18,7 @@ from .ntfy import Ntfy
 from .service import Service
 from .store import Store
 from .vikunja import Vikunja
+from .web import add_web
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
@@ -87,5 +88,8 @@ def create_app(settings: Settings | None = None, service: Service | None = None)
         if user is None:
             raise HTTPException(status_code=403, detail="unknown sender")
         return {"reply": service.handle(user, body.text, body.channel)}
+
+    if settings.web_token:
+        add_web(app, settings, service)
 
     return app

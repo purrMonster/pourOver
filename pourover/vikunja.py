@@ -16,7 +16,7 @@ Things learned against a real 2.7.0 that shape this client:
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 
 import httpx
@@ -77,6 +77,16 @@ class Vikunja:
     def open_tasks(self) -> list[dict]:
         return self._all("/tasks", {"filter": "done = false"})
 
+    def done_since(self, since: datetime) -> list[dict]:
+        """One-off tasks marked done since then. A repeating task re-opens, so it never shows up here."""
+        stamp = since.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return self._all("/tasks", {"filter": f"done = true && done_at >= '{stamp}'"})
+
+    def board(self, since: datetime) -> tuple[dict[int, str], list[dict], list[dict]]:
+        """What the web pages show: project names, open tasks, and tasks done since then."""
+        projects = {p["id"]: p["title"] for p in self.projects() if not p.get("is_archived")}
+        return projects, self.open_tasks(), self.done_since(since)
+
     def ensure_labels(self) -> dict[str, int]:
         """Create any missing pourOver labels for this user; returns title -> id."""
         have = {lb["title"]: lb["id"] for lb in self.labels() if lb["title"] in WORLD_LABELS}
@@ -130,6 +140,10 @@ class Vikunja:
     def complete(self, task_id: int) -> dict:
         """Mark done. For a repeating task Vikunja re-opens it with the next due date."""
         return self._call("PATCH", f"/tasks/{task_id}", json={"done": True},
+                          headers={"Content-Type": "application/merge-patch+json"})
+
+    def reopen(self, task_id: int) -> dict:
+        return self._call("PATCH", f"/tasks/{task_id}", json={"done": False},
                           headers={"Content-Type": "application/merge-patch+json"})
 
     def delete(self, task_id: int) -> None:
